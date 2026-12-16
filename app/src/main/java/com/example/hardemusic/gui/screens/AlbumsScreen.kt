@@ -1,7 +1,11 @@
 package com.example.hardemusic.gui.screens
 
+import com.example.hardemusic.data.AppText
+import com.example.hardemusic.ui.theme.MusicDesign
+import com.example.hardemusic.gui.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.*
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -24,8 +27,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,10 +41,11 @@ import com.example.hardemusic.viewmodel.AlbumsViewModel
 @Composable
 fun AlbumsScreen(viewModel: AlbumsViewModel = viewModel(),onAlbumClick: (Album) -> Unit) {
     val albums by viewModel.albums.collectAsState()
-    val sortedAlbums = albums.sortedBy { it.name }
+    val ready by viewModel.ready.collectAsState()
+    if (!ready) { LibraryLoading(); return }
 
-    val grouped = remember(sortedAlbums) {
-        sortedAlbums.groupBy {
+    val grouped = remember(albums) {
+        albums.groupBy {
             val firstChar = it.name.firstOrNull()?.uppercaseChar()
             if (firstChar != null && firstChar.isLetter()) firstChar else '#'
         }.toSortedMap()
@@ -62,36 +64,33 @@ fun AlbumsScreen(viewModel: AlbumsViewModel = viewModel(),onAlbumClick: (Album) 
         }
     }
 
+    if (grouped.isEmpty()) {
+        EmptyLibrary(com.example.hardemusic.data.AppText.noSongsTitle)
+        return
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
-            .padding(bottom = 72.dp)
+            .padding(horizontal = 2.dp)
     ) {
         LazyColumn(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(end = 32.dp)
+                .padding(end = 22.dp)
         ) {
             grouped.forEach { (letter, albumsGroup) ->
                 item {
-                    Text(
-                        text = letter.toString(),
-                        color = Color.Cyan,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .padding(start = 16.dp, top = 20.dp, bottom = 8.dp)
-                    )
+                    SectionLetter(letter.toString())
                 }
 
                 items((albumsGroup.chunked(2))) { rowAlbums ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                            .padding(horizontal = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         rowAlbums.forEach { album ->
                             AlbumItem(
@@ -105,7 +104,7 @@ fun AlbumsScreen(viewModel: AlbumsViewModel = viewModel(),onAlbumClick: (Album) 
                             Spacer(modifier = Modifier.weight(1f))
                         }
                     }
-                    Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(Modifier.height(12.dp))
                 }
             }
         }
@@ -125,27 +124,27 @@ fun AlbumsScreen(viewModel: AlbumsViewModel = viewModel(),onAlbumClick: (Album) 
 fun AlbumItem(album: Album, modifier: Modifier = Modifier,onClick: () -> Unit) {
     Column(
         modifier = modifier
-            .clickable { onClick() }
+            .recordPanel(18.dp).clickable { onClick() }.padding(8.dp)
     ) {
         Image(
             painter = rememberAsyncImagePainter(album.albumArtUri),
-            contentDescription = "Carátula del álbum",
+            contentDescription = AppText.albumCover,
             modifier = Modifier
                 .aspectRatio(1f)
-                .clip(RoundedCornerShape(8.dp)),
+                .artwork(12.dp),
             contentScale = ContentScale.Crop
         )
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(Modifier.height(9.dp))
         Text(
             text = album.name,
-            color = Color.White,
-            fontSize = 14.sp,
+            color = MusicDesign.Primary,
+            fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
         Text(
             text = album.artist,
-            color = Color.Gray,
+            color = MusicDesign.Secondary,
             fontSize = 12.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis

@@ -1,6 +1,9 @@
 package com.example.hardemusic.gui.screens
 
-
+import com.example.hardemusic.ui.theme.MusicDesign
+import com.example.hardemusic.gui.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,10 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -26,7 +25,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -37,8 +35,6 @@ import com.example.hardemusic.gui.DetailTopBar
 import com.example.hardemusic.gui.SongRow
 import com.example.hardemusic.viewmodel.MainViewModel
 import com.example.hardemusic.viewmodel.PlaylistViewModel
-
-
 
 @Composable
 fun PlaylistDetailScreen(
@@ -51,7 +47,12 @@ fun PlaylistDetailScreen(
     val playlists by playlistViewModel.playlists.collectAsState()
     val playlist = remember(playlists, playlistName) {
         playlists.firstOrNull { it.name == playlistName }
-    } ?: return
+    }
+    if (playlist == null) {
+        val ready by playlistViewModel.ready.collectAsState()
+        com.example.hardemusic.gui.WaitForContent(ready, onBack)
+        return
+    }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -59,27 +60,10 @@ fun PlaylistDetailScreen(
         }
     }
 
-    if (playlist.songs.size == 0) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = AppText.addSongstoPlaylistTitle,
-                color = Color.Gray,
-                fontSize = 16.sp
-            )
-        }
-        return
-    }
-
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF121212))
-            .padding(16.dp)
+            .padding(horizontal = 4.dp)
     ) {
         DetailTopBar(
             title = playlist.name,
@@ -89,15 +73,29 @@ fun PlaylistDetailScreen(
             onBack = onBack
         )
 
-        Spacer(modifier = Modifier.height(12.dp))
+        if (playlist.songs.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(AppText.addSongstoPlaylistTitle, color = MusicDesign.Secondary)
+            }
+            return@Column
+        }
 
-        val groupedSongs = groupSongsByTitleFirstLetter(playlist.songs)
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).recordPanel().padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Vinyl(Modifier.size(52.dp))
+            Text("${playlist.songs.size} ${com.example.hardemusic.data.AppText.songsTitle}",
+                color = MusicDesign.Primary, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.weight(1f))
+            SoundWave(Modifier.width(68.dp).height(22.dp), MusicDesign.Accent)
+        }
+
+        val groupedSongs = remember(playlist.songs) { groupSongsByTitleFirstLetter(playlist.songs) }
         val listState = rememberLazyListState()
 
         Row(modifier = Modifier.fillMaxSize()) {
             LazyColumn(
                 state = listState,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
                 modifier = Modifier
                     .weight(1f)
                     .padding(end = 4.dp)

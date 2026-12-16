@@ -1,5 +1,12 @@
 package com.example.hardemusic.gui.screens
 
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import com.example.hardemusic.data.AppText
+import com.example.hardemusic.ui.theme.MusicDesign
+import com.example.hardemusic.gui.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.*
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,7 +18,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
@@ -19,10 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.example.hardemusic.gui.AlphabetScrollbar
 import com.example.hardemusic.gui.SongRow
@@ -30,8 +33,25 @@ import com.example.hardemusic.viewmodel.MainViewModel
 
 @Composable
 fun SongsScreen(viewModel: MainViewModel, navController: NavController) {
-    val songs by viewModel.songsList.collectAsState()
-    val sortedSongs = songs.sortedBy { it.title }
+    val library by viewModel.songsList.collectAsState()
+    val stats = viewModel.listening
+    val counts by stats.counts.collectAsState()
+    val order = stats.sort
+    val reverse = stats.reverse
+    val sorted by produceState(library, library, order, reverse, if (order == 5) counts else null) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val result = when (order) {
+                1 -> library.sortedBy { it.artist.lowercase() }
+                2 -> library.sortedBy { it.durationMs }
+                3 -> library.sortedBy { it.year ?: 0 }
+                4 -> library.sortedBy { it.timestamp }
+                5 -> library.sortedBy { counts[it.uri.toString()]?.plays ?: 0L }
+                else -> library
+            }
+            if (reverse) result.asReversed() else result
+        }
+    }
+    val songs = sorted
 
     DisposableEffect(Unit) {
         onDispose {
@@ -39,8 +59,8 @@ fun SongsScreen(viewModel: MainViewModel, navController: NavController) {
         }
     }
 
-    val grouped = remember(sortedSongs) {
-        sortedSongs.groupBy {
+    val grouped = remember(songs, order, reverse) {
+        if (order != 0 || reverse) emptyMap() else songs.groupBy {
             val firstChar = it.title.firstOrNull()?.uppercaseChar()
             if (firstChar != null && firstChar.isLetter()) firstChar else firstChar ?: '#'
         }.toSortedMap()
@@ -58,57 +78,78 @@ fun SongsScreen(viewModel: MainViewModel, navController: NavController) {
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(bottom = 72.dp)
-    ) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(end = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            grouped.forEach { (initial, group) ->
-                item {
-                    Text(
-                        text = initial.toString(),
-                        color = Color.Cyan,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp)
-                    )
-                }
+    val ready by viewModel.libraryReady.collectAsState()
+    if (!ready) { LibraryLoading(); return }
+    if (library.isEmpty()) {
+        EmptyLibrary(com.example.hardemusic.data.AppText.noSongsTitle)
+        return
+    }
 
-                items(group) { song ->
-                    SongRow(
-                        song = song, onSongClick = { viewModel.playFrom(song) },
-                        navController = navController, viewModel
-                    )
+    LaunchedEffect(order, reverse) { listState.scrollToItem(0) }
+    Column {
+        val labels = listOf(AppText.localized("Título", "Title"), AppText.localized("Artista","Artist"),
+            AppText.localized("Duración","Duration"), AppText.localized("Año","Year"),
+            AppText.localized("Fecha de incorporación","Date added"), AppText.localized("Reproducciones","Plays"))
+        var menu by remember { mutableStateOf(false) }
+        Box {
+            TextButton({ menu = true }) { Text(labels[order] + if (reverse) " ↓" else " ↑") }
+            DropdownMenu(menu, { menu = false }) {
+                labels.forEachIndexed { i, name ->
+                    DropdownMenuItem({ Text(name) }, { stats.order(i, if (i == order) !reverse else i >= 3); menu = false })
                 }
+                DropdownMenuItem({ Text(AppText.localized("Invertir orden","Reverse order")) },
+                    { stats.order(order, !reverse); menu = false })
             }
         }
-
-        AlphabetScrollbar(
-            groupedItems = grouped,
-            listState = listState,
+        Box(
             modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .padding(vertical = 16.dp),
-            onScrollToIndex = { letter -> indexMap[letter] ?: 0 }
-        )
-
-        FloatingActionButton(
-            onClick = { viewModel.playRandomSong() },
-            containerColor = Color(0xFF58A6FF),
-            contentColor = Color.White,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(24.dp)
+                .fillMaxSize()
+                .padding(horizontal = 2.dp)
         ) {
-            Icon(imageVector = Icons.Default.Shuffle, contentDescription = "Aleatorio")
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(end = 23.dp),
+                    contentPadding = PaddingValues(bottom = 90.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                if (grouped.isEmpty()) items(songs, key = { it.uri.toString() }) { song ->
+                    SongRow(song, { viewModel.playFrom(it, songs, contextType = "ordered") }, navController, viewModel)
+                }
+                grouped.forEach { (initial, group) ->
+                    item {
+                        SectionLetter(initial.toString())
+                    }
+
+                    items(group) { song ->
+                        SongRow(
+                            song = song, onSongClick = { viewModel.playFrom(song) },
+                            navController = navController, viewModel
+                        )
+                    }
+                }
+            }
+
+            if (grouped.isNotEmpty()) AlphabetScrollbar(
+                groupedItems = grouped,
+                listState = listState,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(vertical = 16.dp),
+                onScrollToIndex = { letter -> indexMap[letter] ?: 0 }
+            )
+
+            FloatingActionButton(
+                onClick = { viewModel.playRandomSong(songs) },
+                containerColor = MusicDesign.Accent,
+                contentColor = MusicDesign.Black, shape = CircleShape,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(12.dp)
+            ) {
+                Icon(imageVector = Icons.Default.Shuffle, contentDescription = AppText.shuffle)
+            }
         }
     }
 }
-

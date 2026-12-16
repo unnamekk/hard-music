@@ -1,14 +1,13 @@
 package com.example.hardemusic
 
+import com.example.hardemusic.data.AppText
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.media.AudioManager
-import android.net.Uri
 import android.support.v4.media.session.MediaSessionCompat
 import androidx.core.app.NotificationCompat
 import com.example.hardemusic.data.Song
@@ -37,7 +36,48 @@ class NotificationHelper(
     private val notificationManager =
         context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
-    fun showNotification(song: Song, isPlaying: Boolean) {
+    internal var current: android.app.Notification? = null
+        private set
+    internal var foreground = false
+        private set
+
+    private var pendingCommand: String? = null
+
+    internal fun transport(action: String) {
+        val owner = ViewModelBridge.mainViewModel ?: return
+        pendingCommand = null
+        // Android 15 requires a foreground owner before requesting audio focus.
+        if (android.os.Build.VERSION.SDK_INT >= 35 && !foreground && !owner.playWhenReady &&
+            owner.currentSong.value != null && (action == "ACTION_PLAY" || action == "ACTION_NEXT")
+        ) {
+            val request = Intent(context, MusicService::class.java).setAction(action)
+            if (runCatching { context.startForegroundService(request) }.getOrNull() != null) {
+                pendingCommand = action
+                return
+            }
+        }
+        owner.widgetCommand(action)
+    }
+
+    internal fun onPromoted(action: String?) {
+        if (action == null || action != pendingCommand) return
+        pendingCommand = null
+        val owner = ViewModelBridge.mainViewModel ?: return
+        foreground = true
+        owner.widgetCommand(action)
+        if (!owner.playWhenReady) foreground = false
+    }
+
+    internal var service: MusicService? = null
+
+    private fun post() {
+        current?.let { notification ->
+            runCatching { notificationManager.notify(NOTIFICATION_ID, notification) }
+                .onFailure { android.util.Log.w("HardMusic", "Notification unavailable", it) }
+        }
+    }
+
+    fun showNotification(song: Song, isPlaying: Boolean, artwork: Bitmap? = null) {
         val mediaStyle = androidx.media.app.NotificationCompat.MediaStyle()
             .setMediaSession(mediaSession.sessionToken)
             .setShowActionsInCompactView(0, 1, 2)
@@ -45,13 +85,13 @@ class NotificationHelper(
         val playPauseAction = if (isPlaying) {
             NotificationCompat.Action(
                 R.drawable.ic_pause,
-                "Pausar",
+                AppText.pause,
                 createPendingIntent("ACTION_PAUSE")
             )
         } else {
             NotificationCompat.Action(
                 R.drawable.ic_play,
-                "Reproducir",
+                AppText.play,
                 createPendingIntent("ACTION_PLAY")
             )
         }
@@ -61,15 +101,18 @@ class NotificationHelper(
             .setContentText(song.artist)
             .setContentIntent(pendingIntent)
             .setSmallIcon(R.drawable.ic_musicnote)
-            .setLargeIcon(loadAlbumArt(song.albumArtUri))
+            .setLargeIcon(artwork)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOnlyAlertOnce(true)
             .setOngoing(isPlaying)
+            .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
+            .setColor(com.example.hardemusic.ui.theme.MusicDesign.Accent.let { android.graphics.Color.rgb(it.red, it.green, it.blue) })
+            .setDeleteIntent(createPendingIntent("ACTION_CLOSE"))
             .setStyle(mediaStyle)
             .addAction(
                 NotificationCompat.Action(
                     R.drawable.ic_previous,
-                    "Anterior",
+                    AppText.previousHint,
                     createPendingIntent("ACTION_PREVIOUS")
                 )
             )
@@ -77,18 +120,30 @@ class NotificationHelper(
             .addAction(
                 NotificationCompat.Action(
                     R.drawable.ic_next,
-                    "Siguiente",
+                    AppText.next,
                     createPendingIntent("ACTION_NEXT")
                 )
             )
+            .addAction(R.drawable.ic_close_player, AppText.localized("Cerrar", "Close"), createPendingIntent("ACTION_CLOSE"))
             .build()
 
-        notificationManager.notify(NOTIFICATION_ID, builder)
+        current = builder
+        post()
+        if (isPlaying && !foreground) {
+            foreground = runCatching {
+                context.startForegroundService(Intent(context, MusicService::class.java))
+            }.isSuccess
+        } else if (!isPlaying && foreground) {
+            foreground = false
+            service?.detach()
+        }
     }
 
     fun cancelNotification() {
-        val notificationManager =
-            context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        pendingCommand = null
+        current = null
+        foreground = false
+        context.stopService(Intent(context, MusicService::class.java))
         notificationManager.cancel(NOTIFICATION_ID)
     }
 
@@ -104,33 +159,19 @@ class NotificationHelper(
         )
     }
 
-    private fun loadAlbumArt(uri: Uri?): Bitmap? {
-        return try {
-            uri?.let {
-                val inputStream = context.contentResolver.openInputStream(it)
-                BitmapFactory.decodeStream(inputStream)
-            }
-        } catch (e: Exception) {
-            null
-        }
-    }
 }
-
 
 class MediaActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action ?: return
-        val viewModel = ViewModelBridge.mainViewModel ?: return
-
-        when (action) {
-            "ACTION_PREVIOUS" -> viewModel.playPrevious()
-            "ACTION_PLAY", "ACTION_PAUSE" -> viewModel.togglePlayPause()
-            "ACTION_NEXT" -> viewModel.playNext()
-            "ACTION_CLOSE" -> {
-                viewModel.togglePlayPause()
-                val manager =
-                    context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                manager.cancel(NotificationHelper.NOTIFICATION_ID)
+        val model = ViewModelBridge.mainViewModel
+        if (model != null) ViewModelBridge.notificationHelper?.transport(action) ?: model.widgetCommand(action)
+        else {
+            context.getSystemService(NotificationManager::class.java).cancel(NotificationHelper.NOTIFICATION_ID)
+            MusicWidget.render(context, null, false, null)
+            if (action == "ACTION_PLAY") runCatching {
+                context.startActivity(Intent(context, MainActivity::class.java)
+                    .setAction("widget.ACTION_PLAY").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
         }
     }
@@ -141,11 +182,9 @@ class NoisyAudioReceiver : BroadcastReceiver() {
         val action = intent?.action
         if (action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
             val viewModel = ViewModelBridge.mainViewModel ?: return
-            if (viewModel.isPlaying.value) {
+            if (viewModel.playWhenReady) {
                 viewModel.togglePlayPause()
             }
         }
     }
 }
-
-

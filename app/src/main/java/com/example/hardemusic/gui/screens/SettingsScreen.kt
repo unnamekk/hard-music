@@ -1,5 +1,13 @@
 package com.example.hardemusic.gui.screens
 
+import com.example.hardemusic.ui.theme.MusicDesign
+import com.example.hardemusic.gui.*
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.ui.draw.clip
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -43,7 +51,6 @@ import com.example.hardemusic.viewmodel.AlbumsViewModel
 import com.example.hardemusic.viewmodel.MainViewModel
 import com.example.hardemusic.data.AppText
 
-
 @Composable
 fun SettingsScreen(
     viewModel: MainViewModel,
@@ -52,30 +59,23 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
 
-    val currentLangCode by viewModel.language.collectAsState()
-    val selectedLanguage = when(currentLangCode) {
-        "Es" -> AppText.spanish
-        "En" -> AppText.english
-        else -> AppText.spanish
-    }
+    val selectedLanguage = if (AppText.language == "Es") AppText.spanish else AppText.english
 
     var expandedLanguage by remember { mutableStateOf(false) }
-    val languages = listOf(AppText.spanish, AppText.english)
+    val languages = listOf("Es" to AppText.spanish, "En" to AppText.english)
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
-            .padding(16.dp)
+            .verticalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 10.dp)
     ) {
 
         Icon(
             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-            contentDescription = "Atrás",
-            tint = Color.White,
+            contentDescription = AppText.backLabel,
+            tint = MusicDesign.Primary,
             modifier = Modifier
-                .size(24.dp)
-                .clickable { navController.popBackStack() }
+                .size(44.dp).clip(CircleShape).background(MusicDesign.Panel).clickable { navController.popBackStack() }.padding(10.dp)
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -83,46 +83,59 @@ fun SettingsScreen(
         Text(
             text = AppText.SettingsTitle,
             fontSize = 24.sp,
-            color = Color.White,
+            color = MusicDesign.Primary,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(bottom = 24.dp)
         )
 
-        Text(AppText.languageLabel, color = Color.White, fontSize = 18.sp)
+        androidx.compose.material3.FilledTonalButton(
+            onClick = { navController.navigate("appearance") { launchSingleTop = true } },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(AppText.appearance) }
+        listOf("audio" to AppText.localized("Sonido y ecualizador", "Sound and equalizer"),
+            "insights" to AppText.localized("Tus estadísticas", "Your statistics")).forEach { (route, name) ->
+            androidx.compose.material3.FilledTonalButton(
+                onClick = { navController.navigate(route) { launchSingleTop = true } },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(name) }
+        }
+        Row(Modifier.fillMaxWidth().recordPanel().padding(horizontal = 16.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(AppText.localized("Vibración de controles", "Control haptics"), Modifier.weight(1f))
+            Switch(viewModel.haptics, viewModel::changeHaptics)
+        }
+        SectionLetter(AppText.languageLabel)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 8.dp)
+                .recordPanel(16.dp).padding(4.dp)
         ) {
             Button(
                 onClick = { expandedLanguage = true },
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color.DarkGray,
-                    contentColor = Color.White
+                    containerColor = Color.Transparent,
+                    contentColor = MusicDesign.Primary
                 ),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(selectedLanguage)
+                Text(selectedLanguage, Modifier.weight(1f), fontSize = 16.sp)
+                Icon(Icons.Default.ExpandMore, null, tint = MusicDesign.Accent)
             }
 
             DropdownMenu(
                 expanded = expandedLanguage,
                 onDismissRequest = { expandedLanguage = false }
             ) {
-                languages.forEach { lang ->
+                languages.forEach { (code, lang) ->
                     DropdownMenuItem(
                         text = { Text(lang) },
                         onClick = {
                             expandedLanguage = false
-
-                            val langCode = when(lang) {
-                                AppText.english -> "En"
-                                AppText.spanish -> "Es"
-                                else -> "Es"
+                            if (AppText.language != code) {
+                                viewModel.setLanguage(code)
+                                (context as? com.example.hardemusic.MainActivity)?.createNotificationChannel(context)
+                                albumsViewModel.loadAlbums()
                             }
-
-                            AppText.language = langCode
-                            viewModel.setLanguage(langCode)
                         }
                     )
                 }
@@ -135,11 +148,11 @@ fun SettingsScreen(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 8.dp)
+                .recordPanel(16.dp).padding(16.dp)
         ) {
             Text(
                 text = AppText.excludeAudios,
-                color = Color.White,
+                color = MusicDesign.Primary,
                 fontSize = 16.sp,
                 modifier = Modifier.weight(1f)
             )
@@ -150,8 +163,8 @@ fun SettingsScreen(
                     albumsViewModel.loadAlbums()
                 },
                 colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color.Cyan,
-                    uncheckedThumbColor = Color.Gray
+                    checkedThumbColor = MusicDesign.Black, checkedTrackColor = MusicDesign.Accent,
+                    uncheckedThumbColor = MusicDesign.Secondary, uncheckedTrackColor = MusicDesign.Raised
                 )
             )
         }
@@ -164,12 +177,12 @@ fun SettingsScreen(
                 context.startActivity(intent)
             },
             colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFF0D47A1),
-                contentColor = Color.White
+                containerColor = MusicDesign.Raised,
+                contentColor = MusicDesign.Primary
             ),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(48.dp)
+                .heightIn(min = 52.dp)
         ) {
             Icon(
                 imageVector = Icons.Default.Link,

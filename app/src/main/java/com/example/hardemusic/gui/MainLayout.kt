@@ -1,12 +1,17 @@
 package com.example.hardemusic.gui
 
-import android.app.Application
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.runtime.key
+import androidx.compose.material3.MaterialTheme
+import com.example.hardemusic.ui.theme.MusicDesign
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.*
 import android.content.Context
 import android.os.Build
-import android.widget.Toast
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
@@ -39,16 +44,9 @@ import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -64,7 +62,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -79,77 +76,60 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
-import coil.compose.AsyncImage
-import coil.compose.rememberAsyncImagePainter
-import coil.request.ImageRequest
 import com.example.hardemusic.AppNavigation
 import com.example.hardemusic.MainActivity
 import com.example.hardemusic.R
-import com.example.hardemusic.data.PlaylistViewModelFactory
 import com.example.hardemusic.data.Song
 import com.example.hardemusic.gui.screens.loadEmbeddedPictureBytes
 import com.example.hardemusic.viewmodel.MainViewModel
-import com.example.hardemusic.viewmodel.PlaylistViewModel
 import kotlinx.coroutines.launch
 import com.example.hardemusic.data.AppText
 
+private val hardMusicTitle get() = buildAnnotatedString {
+    withStyle(SpanStyle(color = MusicDesign.Primary, fontWeight = FontWeight.SemiBold)) { append("Hard") }
+    withStyle(SpanStyle(color = MusicDesign.Accent, fontWeight = FontWeight.Normal)) { append("Music") }
+}
 
 @RequiresApi(Build.VERSION_CODES.R)
 @Composable
 fun MainLayout(viewModel: MainViewModel, navController: NavHostController) {
+    FollowArtwork(viewModel)
     val currentSong by viewModel.currentSong.collectAsState()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
 
-    val hideBottomBarRoutes = listOf("historial", "añadidos", "settings","edit_song","edit_multiple_songs")
+    val hideBottomBarRoutes = listOf("historial", "añadidos", "settings","appearance","audio","insights","edit_song","edit_multiple_songs")
     val showBottomBar = currentRoute !in hideBottomBarRoutes
     val showTopBar = currentRoute !in hideBottomBarRoutes
 
     val topBarTitle = when (currentRoute) {
-        "home" -> buildAnnotatedString {
-            withStyle(style = SpanStyle(color = Color.White)) {
-                append("Hard")
-            }
-            withStyle(style = SpanStyle(color = Color(0xFF58A6FF))) {
-                append("Music")
-            }
-        }
-
+        "home" -> hardMusicTitle
         "songs" -> buildAnnotatedString { append(AppText.songsTitle) }
         "albums" -> buildAnnotatedString { append(AppText.albumsTitle) }
         "artists" -> buildAnnotatedString { append(AppText.artistsTitle) }
-        "playlists" -> buildAnnotatedString { append("Playlists") }
+        "playlists" -> buildAnnotatedString { append(AppText.listLabel) }
         else -> null
     }
-
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0A0A0A))
-            .padding(16.dp)
+            .background(MusicDesign.Page)
             .systemBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
-
-        val navBackStackEntry by navController.currentBackStackEntryAsState()
-        val currentRoute = navBackStackEntry?.destination?.route
 
         val hideNowPlayingBarRoutes = listOf("player", "playback_queue")
         val shouldShowNowPlayingBar = currentRoute !in hideNowPlayingBarRoutes
 
         val hasNowPlayingBarAppeared by viewModel.hasNowPlayingBarAppeared.collectAsState()
 
-
         if (showTopBar && topBarTitle != null) {
-            TopBar(title = topBarTitle, navController = navController, viewModel = viewModel)
-            Spacer(modifier = Modifier.height(16.dp))
+            TopBar(title = topBarTitle, home = currentRoute == "home", navController = navController, viewModel = viewModel)
+            Spacer(Modifier.height(6.dp))
         }
 
-        val context = LocalContext.current.applicationContext as Application
-        val playlistViewModel: PlaylistViewModel = viewModel(
-            factory = PlaylistViewModelFactory(context)
-        )
-
+        val playlistViewModel = (LocalContext.current as MainActivity).playlistModel
         Box(modifier = Modifier.weight(1f)) {
             AppNavigation(
                 navController = navController,
@@ -158,19 +138,38 @@ fun MainLayout(viewModel: MainViewModel, navController: NavHostController) {
             )
         }
 
-        if (currentSong != null) {
-            if (shouldShowNowPlayingBar) {
-                if (!hasNowPlayingBarAppeared) {
-                    viewModel.markNowPlayingBarAsAppeared()
-                }
-                NowPlayingBar(viewModel = viewModel, navController = navController)
+        if (currentSong != null && shouldShowNowPlayingBar) {
+            if (!hasNowPlayingBarAppeared) androidx.compose.runtime.LaunchedEffect(viewModel) {
+                viewModel.markNowPlayingBarAsAppeared()
             }
+            NowPlayingBar(viewModel = viewModel, navController = navController)
         }
 
-        if (showBottomBar) {
-            if (shouldShowNowPlayingBar) {
-                BottomNavBar(navController = navController)
+        if (showBottomBar && shouldShowNowPlayingBar && currentRoute?.startsWith("mix/") != true) BottomNavBar(navController)
+    }
+}
+
+@Composable
+internal fun BrandTitle(modifier: Modifier = Modifier) {
+    BoxWithConstraints(modifier, contentAlignment = Alignment.CenterStart) {
+        val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+        val available = maxWidth.value / scale
+        val showMark = available >= 174f
+        val size = ((available - if (showMark) 33f else 0f) / 5.45f).coerceIn(16f, 28f)
+        val accent = MusicDesign.Accent
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (showMark) androidx.compose.foundation.Canvas(Modifier.size(24.dp)) {
+                val step = this.size.width / 5f
+                listOf(.27f, .62f, 1f, .47f, .73f).forEachIndexed { i, height ->
+                    val x = (i + .5f) * step
+                    val dy = center.y * height * .85f
+                    drawLine(accent, center.copy(x = x, y = center.y - dy), center.copy(x = x, y = center.y + dy),
+                        strokeWidth = step * .65f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                }
             }
+            Text(hardMusicTitle, style = MaterialTheme.typography.headlineMedium, fontSize = size.sp,
+                lineHeight = (size * 1.25f).sp, letterSpacing = (-.04f * size).sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -178,111 +177,28 @@ fun MainLayout(viewModel: MainViewModel, navController: NavHostController) {
 @Composable
 fun TopBar(
     title: AnnotatedString,
+    home: Boolean,
     navController: NavHostController,
     viewModel: MainViewModel = viewModel()
 ) {
     val isSelectionMode by viewModel.isSelectionMode.collectAsState()
-    val selectedSongs by viewModel.selectedSongs.collectAsState()
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 16.dp, horizontal = 16.dp)
-    ) {
+    Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 6.dp)) {
         if (isSelectionMode) {
-            Row(
-                modifier = Modifier.align(Alignment.CenterStart),
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = "Cancelar selección",
-                    tint = Color.White,
-                    modifier = Modifier
-                        .size(24.dp)
-                        .clickable { viewModel.clearSelection() }
-                )
-            }
-
-            Text(
-                text = "${selectedSongs.size}",
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
-                modifier = Modifier.align(Alignment.Center)
-            )
-
-            Row(
-                modifier = Modifier.align(Alignment.CenterEnd),
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Edit,
-                    contentDescription = "Editar",
-                    tint = Color.White,
-                    modifier = Modifier
-                        .size(24.dp)
-                        .clickable {
-                            if (selectedSongs.isNotEmpty()) {
-                                viewModel.setEditingSongs(selectedSongs)
-                                navController.navigate("edit_multiple_songs")
-                            }
-                        }
-                )
-                Icon(
-                    imageVector = Icons.Default.SelectAll,
-                    contentDescription = "Seleccionar todo",
-                    tint = Color.White,
-                    modifier = Modifier
-                        .size(24.dp)
-                        .clickable {
-                            viewModel.selectAll(viewModel._songs.value)
-                        }
-                )
-            }
+            SelectionActions(viewModel, navController, viewModel._songs.value)
         } else {
-            Row(
-                modifier = Modifier.align(Alignment.CenterStart),
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Search,
-                    contentDescription = "Buscar",
-                    tint = Color.White,
-                    modifier = Modifier
-                        .size(24.dp)
-                        .clickable { navController.navigate("search") }
-                )
-            }
-
-            Text(
-                text = title,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
-                modifier = Modifier.align(Alignment.Center)
-            )
-
-            Row(
-                modifier = Modifier.align(Alignment.CenterEnd),
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.CalendarToday,
-                    contentDescription = "Calendario",
-                    tint = Color.White,
-                    modifier = Modifier
-                        .size(24.dp)
-                        .clickable { navController.navigate("calendar") }
-                )
-                Icon(
-                    imageVector = Icons.Default.Settings,
-                    contentDescription = "Ajustes",
-                    tint = Color.White,
-                    modifier = Modifier
-                        .size(24.dp)
-                        .clickable { navController.navigate("settings") }
-                )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (home) BrandTitle(Modifier.weight(1f))
+                else Text(title, style = MaterialTheme.typography.titleLarge, color = MusicDesign.Primary,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                IconButton(onClick = { navController.navigate("search") { launchSingleTop = true } }) {
+                    Icon(Icons.Default.Search, AppText.searchPlaceholder, tint = MusicDesign.Primary)
+                }
+                IconButton(onClick = { navController.navigate("calendar") { launchSingleTop = true } }) {
+                    Icon(Icons.Default.CalendarToday, AppText.calendarTitle, tint = MusicDesign.Primary)
+                }
+                IconButton(onClick = { navController.navigate("settings") { launchSingleTop = true } }) {
+                    Icon(Icons.Default.Settings, AppText.SettingsTitle, tint = MusicDesign.Primary)
+                }
             }
         }
     }
@@ -297,105 +213,39 @@ fun DetailTopBar(
     onBack: () -> Unit
 ) {
     val isSelectionMode by mainViewModel.isSelectionMode.collectAsState()
-    val selectedSongs by mainViewModel.selectedSongs.collectAsState()
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 12.dp, horizontal = 16.dp)
-    ) {
-        Row(
-            modifier = Modifier.align(Alignment.CenterStart),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "Atrás",
-                tint = Color.White,
-                modifier = Modifier
-                    .size(24.dp)
-                    .clickable { onBack() }
-            )
-        }
-
-        Text(
-            text = if (isSelectionMode) "${selectedSongs.size}" else title,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
-            color = Color.White,
-            modifier = Modifier.align(Alignment.Center)
-        )
-
-        Row(
-            modifier = Modifier.align(Alignment.CenterEnd),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            if (isSelectionMode) {
-                Icon(
-                    imageVector = Icons.Default.SelectAll,
-                    contentDescription = "Seleccionar todo",
-                    tint = Color.White,
-                    modifier = Modifier
-                        .size(24.dp)
-                        .clickable {
-                            mainViewModel.selectAll(songs)
-                        }
-                )
-
-                Icon(
-                    imageVector = Icons.Default.Edit,
-                    contentDescription = "Editar",
-                    tint = Color.White,
-                    modifier = Modifier
-                        .size(24.dp)
-                        .clickable {
-                            if (selectedSongs.isNotEmpty()) {
-                                mainViewModel.setEditingSongs(selectedSongs)
-                                navController.navigate("edit_multiple_songs")
-                            }
-                        }
-                )
-
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = "Salir selección",
-                    tint = Color.White,
-                    modifier = Modifier
-                        .size(24.dp)
-                        .clickable {
-                            mainViewModel.clearSelection()
-                        }
-                )
+    if (isSelectionMode) {
+        SelectionActions(mainViewModel, navController, songs)
+    } else {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, AppText.backLabel, tint = MusicDesign.Primary)
             }
+            Text(title, Modifier.weight(1f), color = MusicDesign.Primary, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
+}
+
+@Composable
+internal fun SelectionActions(model: MainViewModel, nav: NavController, songs: List<Song>) {
+    val selected by model.selectedSongs.collectAsState()
+    val activity = LocalContext.current as MainActivity
+    androidx.activity.compose.BackHandler { model.clearSelection() }
+    BulkBar(selected.size, model::clearSelection, { model.selectAll(songs) }, {
+        model.setEditingSongs(selected)
+        nav.navigate("edit_multiple_songs") { launchSingleTop = true }
+    }, { activity.requestDeletion(selected) })
 }
 
 @Composable
 fun NowPlayingBar(viewModel: MainViewModel, navController: NavHostController) {
     val currentSong by viewModel.currentSong.collectAsState()
     val isPlaying by viewModel.isPlaying.collectAsState()
-    val context = LocalContext.current
+    val imageModel by viewModel.artwork.collectAsState()
 
     currentSong?.let { song ->
 
-        val artworkModel = rememberSongArtwork(context, currentSong)
-
-        val imageModel: Any? = when {
-            artworkModel != null -> artworkModel
-            song.albumArtUri != null -> song.albumArtUri
-            else -> null
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(72.dp)
-                .background(Color.DarkGray, shape = RoundedCornerShape(12.dp))
-                .clickable { navController.navigate("player") }
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            contentAlignment = Alignment.CenterStart
-        ) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).recordPanel()
+            .padding(horizontal = 10.dp).padding(top = 6.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -403,71 +253,34 @@ fun NowPlayingBar(viewModel: MainViewModel, navController: NavHostController) {
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    if (imageModel != null) {
-                        AsyncImage(
-                            model = imageModel,
-                            contentDescription = null,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(RoundedCornerShape(6.dp)),
-                            contentScale = ContentScale.Crop
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.MusicNote,
-                            contentDescription = null,
-                            modifier = Modifier.size(48.dp),
-                            tint = Color.Gray
-                        )
+                    modifier = Modifier.weight(1f).clickable {
+                        navController.navigate("player") { launchSingleTop = true }
                     }
-
+                ) {
+                    Box(Modifier.size(48.dp).artwork()) {
+                        imageModel?.let { CoverTile(it.image, it.title, Modifier.fillMaxSize()) }
+                    }
                     Spacer(modifier = Modifier.width(8.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(20.dp)
+                                .heightIn(min = 20.dp)
                         ) {
                             ScrollingText(song.title)
                         }
                         Text(
                             text = song.artist,
-                            color = Color.LightGray,
+                            color = MusicDesign.Secondary,
                             fontSize = 12.sp,
                             maxLines = 1
                         )
                     }
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Icon(
-                        imageVector = Icons.Default.SkipPrevious,
-                        contentDescription = "Anterior",
-                        tint = Color.White,
-                        modifier = Modifier
-                            .size(24.dp)
-                            .clickable { viewModel.playPrevious() }
-                    )
-                    Icon(
-                        imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = "Play/Pause",
-                        tint = Color.White,
-                        modifier = Modifier
-                            .size(24.dp)
-                            .clickable { viewModel.togglePlayPause() }
-                    )
-                    Icon(
-                        imageVector = Icons.Default.SkipNext,
-                        contentDescription = "Siguiente",
-                        tint = Color.White,
-                        modifier = Modifier
-                            .size(24.dp)
-                            .clickable { viewModel.playNext() }
-                    )
-                }
+                TransportControls(viewModel, isPlaying, compact = true)
             }
+            MiniProgress(viewModel)
         }
     }
 }
@@ -478,13 +291,13 @@ fun ScrollingText(
     modifier: Modifier = Modifier,
     fontSize: TextUnit = 14.sp
 ) {
-    Text(
-        text = text,
-        color = Color.White,
-        fontSize = fontSize,
-        maxLines = 1,
-        modifier = modifier.basicMarquee()
-    )
+    Box(modifier.fillMaxWidth().clipToBounds()) {
+        key(text) {
+            Text(text, color = MusicDesign.Primary, fontWeight = FontWeight.SemiBold,
+                fontSize = fontSize, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip,
+                modifier = Modifier.fillMaxWidth().clipToBounds().basicMarquee())
+        }
+    }
 }
 
 @Composable
@@ -492,39 +305,48 @@ fun BottomNavBar(navController: NavHostController) {
     val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
 
     val items = listOf(
-        Triple("home", Icons.Default.Home, "Home"),
-        Triple("songs", Icons.Default.LibraryMusic, "Songs"),
-        Triple("albums", Icons.Default.Album, "Albums"),
-        Triple("artists", Icons.Default.Mic, "Artists"),
-        Triple("playlists", Icons.AutoMirrored.Filled.QueueMusic, "Playlists")
+        Triple("home", Icons.Default.Home, AppText.homeLabel),
+        Triple("songs", Icons.Default.LibraryMusic, AppText.songsTitle),
+        Triple("albums", Icons.Default.Album, AppText.albumsTitle),
+        Triple("artists", Icons.Default.Mic, AppText.artistsTitle),
+        Triple("playlists", Icons.AutoMirrored.Filled.QueueMusic, AppText.listLabel)
     )
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(56.dp)
-            .background(Color(0xFF1A1A1A)),
+            .heightIn(min = 66.dp)
+            .recordPanel(22.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        items.forEach { (route, icon, _) ->
-            val isSelected = currentRoute == route
-
-            Icon(
-                imageVector = icon,
-                contentDescription = route,
-                tint = if (isSelected) Color.Cyan else Color.White,
-                modifier = Modifier
-                    .size(28.dp)
-                    .clickable {
-                        if (!isSelected) {
-                            navController.navigate(route) {
-                                popUpTo("home") { inclusive = false }
-                                launchSingleTop = true
-                            }
+        MusicDesign.look.nav.forEach { id ->
+            val (route, icon, label) = items.first { it.first == id }
+            val selected = currentRoute == route
+            val ink = if (selected) MusicDesign.Accent else MusicDesign.Secondary
+            Column(
+                Modifier.weight(1f).selectable(selected, role = androidx.compose.ui.semantics.Role.Tab) {
+                    if (!selected && route == "home") {
+                        // Restoring the start destination can reopen Calendar on top of Home.
+                        if (!navController.popBackStack("home", false)) {
+                            navController.navigate("home") { launchSingleTop = true }
                         }
+                    } else if (!selected) navController.navigate(route) {
+                        popUpTo("home") { saveState = true }
+                        restoreState = true
+                        launchSingleTop = true
                     }
-            )
+                }.padding(vertical = 7.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(Modifier.size(44.dp, 29.dp).background(
+                    if (selected) MusicDesign.Active else Color.Transparent, CircleShape
+                ), contentAlignment = Alignment.Center) {
+                    Icon(icon, null, tint = ink, modifier = Modifier.size(21.dp))
+                }
+                Text(label, color = ink, fontSize = 10.sp, lineHeight = 15.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
+            }
         }
     }
 }
@@ -542,38 +364,35 @@ fun SongListView(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black)
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = 4.dp, vertical = 8.dp)
     ) {
-        showTitle?.let {
-            Text(
-                text = it,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
-                modifier = Modifier.padding(bottom = 12.dp)
-            )
+        val selecting by viewModel.isSelectionMode.collectAsState()
+        androidx.compose.runtime.DisposableEffect(viewModel) { onDispose { viewModel.clearSelection() } }
+        if (selecting) SelectionActions(viewModel, navController, songs)
+        else showTitle?.let {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { navController.popBackStack() }) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, AppText.backLabel, tint = MusicDesign.Primary)
+                }
+                Text(it, color = MusicDesign.Primary, style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(songs.size.toString(), color = MusicDesign.Accent, fontSize = 14.sp)
+            }
         }
 
         if (songs.isEmpty()) {
-            Text(AppText.noSongsTitle, color = Color.Gray)
+            EmptyLibrary(AppText.noSongsTitle)
         } else {
             if (groupByInitial) {
-                val grouped = songs.groupBy { it.title.firstOrNull()?.uppercaseChar() ?: '#' }
+                val grouped = androidx.compose.runtime.remember(songs) { songs.groupBy { it.title.firstOrNull()?.uppercaseChar() ?: '#' }.toSortedMap() }
 
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    grouped.toSortedMap().forEach { (initial, songsByLetter) ->
+                    grouped.forEach { (initial, songsByLetter) ->
                         item {
-                            Text(
-                                text = initial.toString(),
-                                color = Color.White,
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)
-                            )
+                            SectionLetter(initial.toString())
                         }
 
                         items(songsByLetter) { song ->
@@ -584,7 +403,7 @@ fun SongListView(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     items(songs) { song ->
                         SongRow(song, onSongClick, navController, viewModel)
@@ -595,7 +414,6 @@ fun SongListView(
     }
 }
 
-
 @Composable
 fun SongRow(
     song: Song,
@@ -605,33 +423,23 @@ fun SongRow(
 ) {
     val hasNowPlayingBarAppeared by mainViewModel.hasNowPlayingBarAppeared.collectAsState()
 
-    val selectedSongs by mainViewModel.selectedSongs.collectAsState()
+    val selectedIds by mainViewModel.selectedIds.collectAsState()
     val isSelectionMode by mainViewModel.isSelectionMode.collectAsState()
 
-    val painter = rememberAsyncImagePainter(
-        model = ImageRequest.Builder(LocalContext.current)
-            .data(song.albumArtUri)
-            .size(128)
-            .crossfade(true)
-            .memoryCacheKey(song.albumArtUri.toString())
-            .placeholder(R.drawable.placeholder_album)
-            .error(R.drawable.placeholder_album)
-            .build()
-    )
-
-    val isSelected = selectedSongs.contains(song)
+    val nowPlaying by mainViewModel.currentSong.collectAsState()
+    val current = song.uri == nowPlaying?.uri
+    val isSelected = song.uri in selectedIds
 
     val backgroundColor by animateColorAsState(
-        if (isSelected) Color(0x502D5DFF) else Color.Transparent,
+        if (isSelected) MusicDesign.Active else if (current) MusicDesign.Raised else Color.Transparent,
         label = "song selection background"
     )
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(15.dp))
             .background(backgroundColor)
-            .padding(vertical = 8.dp, horizontal = 12.dp)
             .combinedClickable(
                 onClick = {
                     if (isSelectionMode) {
@@ -644,41 +452,23 @@ fun SongRow(
                     mainViewModel.startSelection(song)
                 }
             )
-            .padding(vertical = 8.dp, horizontal = 12.dp),
+            .padding(vertical = 7.dp, horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     )  {
-        Image(
-            painter = painter,
-            contentDescription = "Carátula",
-            modifier = Modifier
-                .size(48.dp)
-                .clip(RoundedCornerShape(6.dp)),
-            contentScale = ContentScale.Crop
-        )
+        CoverTile(song.albumArtUri, song.title, Modifier.size(48.dp).artwork())
         Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                song.title,
-                color = Color.White,
-                fontSize = 16.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                song.artist,
-                color = Color.Gray,
-                fontSize = 14.sp,
-                maxLines = 1
-            )
-        }
+        TrackText(song.title, song.artist, Modifier.weight(1f), current || isSelected)
+        if (isSelected) {
+            Icon(Icons.Default.Check, null, tint = MusicDesign.Accent)
+        } else if (!isSelectionMode) Heart(mainViewModel, song)
 
         var expanded by remember { mutableStateOf(false) }
 
         IconButton(onClick = { expanded = true }) {
             Icon(
                 imageVector = Icons.Default.MoreVert,
-                contentDescription = "Más opciones",
-                tint = Color.White
+                contentDescription = AppText.moreActions,
+                tint = MusicDesign.Primary
             )
         }
 
@@ -694,144 +484,6 @@ fun SongRow(
     }
 }
 
-
-@Composable
-fun SongOptionsMenu(
-    expanded: Boolean,
-    onDismiss: () -> Unit,
-    song: Song,
-    navController: NavController,
-    mainViewModel: MainViewModel,
-    hasNowPlayingBarAppeared: Boolean
-) {
-
-    val context = LocalContext.current
-    val hideNowRoutes = listOf("player")
-    val navBackStackEntry by navController.currentBackStackEntryAsState()
-    val playlistName = navBackStackEntry?.arguments?.getString("playlistName")
-    val currentRoute = navBackStackEntry?.destination?.route
-    val playlistViewModel: PlaylistViewModel = viewModel()
-    val toast = MainActivity()
-
-    var showPlaylistDialog by remember { mutableStateOf(false) }
-    val playlists by playlistViewModel.playlists.collectAsState()
-
-    DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismiss
-    ) {
-
-        if (hasNowPlayingBarAppeared && currentRoute !in hideNowRoutes) {
-            DropdownMenuItem(
-                text = { Text(AppText.nextQueueOption) },
-                onClick = {
-                    onDismiss()
-                    mainViewModel.enqueueNext(song)
-                }
-            )
-        }
-
-        if (currentRoute?.startsWith("album_detail") != true) {
-            DropdownMenuItem(
-                text = { Text(AppText.goAlbumOption) },
-                onClick = {
-                    onDismiss()
-                    song.albumId?.let { albumId ->
-                        navController.navigate("album_detail/$albumId")
-                    }
-                }
-            )
-        }
-
-        if (currentRoute?.startsWith("artist_detail") != true) {
-            DropdownMenuItem(
-                text = { Text(AppText.goArtistOption) },
-                onClick = {
-                    onDismiss()
-                    navController.navigate("artist_detail/${song.artist}")
-                }
-            )
-        }
-
-        if (currentRoute?.startsWith("playlist_detail") != true) {
-            DropdownMenuItem(
-                text = { Text(AppText.addPlaylistOption) },
-                onClick = {
-                    onDismiss()
-                    showPlaylistDialog = true
-                }
-            )
-        }
-
-
-        DropdownMenuItem(
-            text = { Text(AppText.editLabelOption) },
-            onClick = {
-                onDismiss()
-                mainViewModel.setEditingSong(song)
-                navController.navigate("edit_song")
-            }
-        )
-
-        if (currentRoute?.startsWith("playlist_detail") != false) {
-            DropdownMenuItem(
-                text = { Text(AppText.deletePlaylistOption, color = Color.Red) },
-                onClick = {
-                    onDismiss()
-                    playlistViewModel.removeSongFromPlaylist(playlistName.toString(), song)
-                    playlistViewModel.reloadPlaylistDetails(navController, playlistName.toString())
-                    toast.showCustomToast(context, AppText.deletedSongToast, false)
-                }
-            )
-        }
-
-        DropdownMenuItem(
-            text = { Text(AppText.deleteDeviceOption, color = Color.Red) },
-            onClick = {
-                onDismiss()
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    (context as? MainActivity)?.deleteSongAndRefresh(song)
-                } else {
-                    Toast.makeText(
-                        context,
-                        AppText.deleteDevice11Option,
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-            }
-        )
-    }
-
-
-    if (showPlaylistDialog) {
-        AlertDialog(
-            onDismissRequest = { showPlaylistDialog = false },
-            title = { Text(AppText.selectPlaylistOption) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    playlists.forEach { playlist ->
-                        Text(
-                            text = playlist.name,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    playlistViewModel.addSongToPlaylist(playlist.name, song) { message, isSuccess ->
-                                        toast.showCustomToast(context, message, isSuccess)
-                                    }
-                                    showPlaylistDialog = false
-                                }
-                                .padding(8.dp),
-                            color = Color.White
-                        )
-                    }
-                }
-            },
-            confirmButton = {},
-            containerColor = Color(0xFF2C2C2C)
-        )
-    }
-}
-
 @Composable
 fun <T> AlphabetScrollbar(
     groupedItems: Map<Char, List<T>>,
@@ -843,14 +495,14 @@ fun <T> AlphabetScrollbar(
 
     LazyColumn(
         modifier = modifier
-            .padding(end = 8.dp)
-            .height(200.dp)
-            .height(200.dp)
+            .heightIn(max = 290.dp)
+            .background(MusicDesign.Panel, RoundedCornerShape(12.dp))
+            .padding(vertical = 6.dp, horizontal = 3.dp)
     ) {
         items(groupedItems.keys.toList()) { letter ->
             Text(
                 text = letter.toString(),
-                color = Color.White,
+                color = MusicDesign.Accent,
                 fontSize = 12.sp,
                 modifier = Modifier
                     .padding(vertical = 2.dp)
@@ -866,16 +518,13 @@ fun <T> AlphabetScrollbar(
 }
 
 @Composable
-fun rememberSongArtwork(context: Context, song: Song?): Any? {
-    val embeddedBytes by produceState<ByteArray?>(initialValue = null, song) {
-        value = song?.let { loadEmbeddedPictureBytes(context, it.uri) }
-    }
-
-    return when {
-        embeddedBytes != null -> embeddedBytes
-        song?.albumArtUri != null -> song.albumArtUri
-        else -> null
+internal fun DayCover(context: Context, song: Song) {
+    key(song.uri, song.albumArtUri) {
+        val source by produceState<Any?>(Unit) {
+            value = loadEmbeddedPictureBytes(context, song.uri) ?: song.albumArtUri
+        }
+        Box(Modifier.size(50.dp).artwork()) {
+            if (source !== Unit) CoverTile(source, song.title, Modifier.fillMaxSize())
+        }
     }
 }
-
-

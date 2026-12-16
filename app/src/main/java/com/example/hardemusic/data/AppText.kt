@@ -1,122 +1,163 @@
 package com.example.hardemusic.data
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
 object AppText {
-    var language = "Es"
+    var language by mutableStateOf("Es")
+        internal set
 
-    val welcome: String
-        get() = if (language == "Es") "Bienvenido!" else "Welcome!"
+    val play get() = localized("Reproducir", "Play")
+    val pause get() = localized("Pausar", "Pause")
+    val next get() = localized("Siguiente", "Next")
+    val nowPlaying get() = localized("En reproducción", "Now playing")
+    val albumCover get() = localized("Carátula del álbum", "Album cover")
+    val player get() = localized("Reproductor", "Player")
+    val controls get() = localized("Controles de reproducción", "Playback controls")
+    val unknownAlbum get() = localized("Álbum desconocido", "Unknown album")
+    val unknownArtist get() = localized("Artista desconocido", "Unknown artist")
 
-    val history: String
-        get() = if (language == "Es") "Historial" else "History"
+    internal fun localized(es: String, en: String) = if (language == "Es") es else en
 
-    val newSongs: String
-        get() = if (language == "Es") "Nuevas canciones" else "New songs"
+    val appearance get() = localized("Apariencia", "Appearance")
+    val homeLabel get() = localized("Inicio", "Home")
+    val listLabel get() = localized("Listas", "Playlists")
+    val unavailable get() = localized("Este contenido ya no está disponible.", "This content is no longer available.")
+    val backLabel get() = localized("Volver", "Back")
+    val playbackError get() = localized("No se pudo abrir esta canción", "Unable to open this track")
+    val deletionUnavailable get() = localized("Espera a que termine la operación actual y selecciona hasta 2.000 canciones.", "Wait for the current operation and select up to 2,000 tracks.")
+    val palette get() = localized("Colores", "Colors")
+    val backgroundTone get() = localized("Fondo", "Background")
+    val textTone get() = localized("Texto", "Text")
+    val accentTone get() = localized("Acento", "Accent")
+    val restoreColors get() = localized("Restablecer colores", "Reset colors")
+    val deleteAction get() = localized("Eliminar", "Delete")
+    val editAction get() = localized("Editar", "Edit")
+    val selectAllAction get() = localized("Seleccionar todo", "Select all")
+    val moreActions get() = localized("Más opciones", "More options")
+    val listHint get() = localized("Mantén pulsada una lista para seleccionar varias.", "Touch and hold a playlist to select several.")
+    val listNamesError get() = localized("Usa nombres únicos que no estén vacíos.", "Use unique, non-empty names.")
+    val listPrefix get() = localized("Prefijo", "Prefix")
+    val listSuffix get() = localized("Sufijo", "Suffix")
+    val commonArt get() = localized("Portada para todas", "Cover for all")
+    val previewLabel get() = localized("Vista previa", "Preview")
+    val inPlaylist get() = localized("Ya añadida", "Already added")
+    val noResults get() = localized("Sin resultados", "No matches")
+    val removeOnly get() = localized("Quitar de esta lista", "Remove from this playlist")
+    val keepCover get() = localized("Conservar portadas", "Keep covers")
+    val coverReadError get() = localized("No se pudo conservar el acceso a la imagen.", "Could not retain access to image.")
+    val listEdit get() = localized("Editar listas", "Edit playlists")
+    val listDelete get() = localized("Eliminar listas", "Delete playlists")
+    val deviceWarning get() = localized("Android pedirá confirmación para borrar los archivos de audio del dispositivo.", "Android will ask you to confirm permanent deletion of the audio files.")
+    val playlistSaved get() = localized("Canción añadida a la lista", "Track added to playlist")
+    val listsKept get() = localized("Los archivos de música seguirán en el dispositivo.", "Your music files will stay on your device.")
+    val confirmAction get() = localized("Continuar", "Continue")
+    val emptyName get() = localized("Nombre", "Name")
+    val albumArtLabel get() = localized("Cambiar portada", "Change artwork")
+    val colorHelp get() = localized("Los tonos se adaptan al fondo para mantener el contraste.", "Tones adapt to the background to keep text legible.")
+    fun deletedCount(count: Int) = if (count == 1) songDeletedToast else localized("Canciones eliminadas: $count", "Tracks deleted: $count")
+    fun tracks(count: Int) = if (count == 1) localized("1 canción", "1 track") else localized("$count canciones", "$count tracks")
+    fun lists(count: Int) = if (count == 1) localized("1 lista", "1 playlist") else localized("$count listas", "$count playlists")
 
-    val shuffle: String
-        get() = if (language == "Es") "Aleatorio" else "Shuffle"
+    val previousHint get() = localized("Reiniciar canción. Pulsa dos veces para volver a la anterior.",
+        "Restart track. Press twice for the previous track.")
+    val welcomeTitle get() = localized("Tu música, a tu ritmo", "Your music, your way")
+    val welcomeIntro get() = localized("Bienvenido a HardMusic. Escucha y organiza las canciones de tu teléfono.",
+        "Welcome to HardMusic. Play and organize the songs on your phone.")
+    val audioAccess get() = localized("Música y audio", "Music and audio")
+    val audioReason get() = localized("Necesario para encontrar y reproducir tus canciones.",
+        "Required to find and play your songs.")
+    val audioEnabled get() = localized("Acceso concedido", "Access granted")
+    val notificationAccess get() = localized("Notificaciones", "Notifications")
+    val notificationReason get() = localized("Opcional. Muestra los controles de reproducción.",
+        "Optional. Show playback controls.")
+    val accessDenied get() = localized("Necesitamos acceso a tu música para abrir la biblioteca.",
+        "Allow music access to open your library.")
+    val accessSettings get() = localized("En Ajustes, abre Permisos y permite el acceso a tu música.",
+        "In Settings, open Permissions and allow music access.")
+    val openSettings get() = localized("Abrir ajustes", "Open settings")
+    val allowMusic get() = localized("Permitir acceso", "Allow access")
+    val welcomeContinue get() = confirmAction
+    val enterLibrary get() = localized("Abrir mi biblioteca", "Open my library")
+    val retryAccess get() = localized("Volver a intentar", "Try again")
 
-    val suggestions: String
-        get() = if (language == "Es") "Sugerencias" else "Suggestions"
+    val welcome get() = localized("¡Bienvenido!", "Welcome!")
+
+    val history get() = localized("Historial", "History")
+
+    val newSongs get() = localized("Nuevas canciones", "New songs")
+
+    val shuffle get() = localized("Aleatorio", "Shuffle")
+
+    val suggestions get() = localized("Sugerencias", "Suggestions")
 
     val profilePlaceholder: String
         get() = "👤"
 
-    val saveName: String
-        get() = if (language == "Es") "Guardar nombre" else "Save name"
+    val saveName get() = localized("Guardar nombre", "Save name")
 
-    val languageLabel: String
-        get() = if (language == "Es") "Idioma" else "Language"
+    val languageLabel get() = localized("Idioma", "Language")
 
-    val namePlaceholder: String
-        get() = if (language == "Es") "Edita este campo!!!" else "Edit this field!!!"
+    val namePlaceholder get() = localized("Escribe tu nombre", "Enter your name")
 
-    val songsTitle: String
-        get() = if (language == "Es") "Canciones" else "Songs"
-    val albumsTitle: String
-        get() = if (language == "Es") "Álbumes" else "Albums"
-    val artistsTitle: String
-        get() = if (language == "Es") "Artistas" else "Artists"
+    val songsTitle get() = localized("Canciones", "Songs")
+    val albumsTitle get() = localized("Álbumes", "Albums")
+    val artistsTitle get() = localized("Artistas", "Artists")
 
-    val noSongsTitle: String
-        get() = if (language == "Es") "No hay canciones disponibles." else "There are no songs available"
+    val noSongsTitle get() = localized("No hay canciones disponibles.", "There are no songs available")
 
-    val nextQueueOption: String
-        get() = if (language == "Es") "Poner como siguiente" else "Put as next"
+    val nextQueueOption get() = localized("Poner como siguiente", "Play next")
 
-    val goAlbumOption: String
-        get() = if (language == "Es") "Ir a álbum" else "Go to album"
+    val goAlbumOption get() = localized("Ir a álbum", "Go to album")
 
-    val goArtistOption: String
-        get() = if (language == "Es") "Ir a artista" else "Go to artist"
+    val goArtistOption get() = localized("Ir a artista", "Go to artist")
 
-    val addPlaylistOption: String
-        get() = if (language == "Es") "Agregar a una playlist" else "Add to a playlist"
+    val addPlaylistOption get() = localized("Agregar a una lista", "Add to a playlist")
 
-    val editLabelOption: String
-        get() = if (language == "Es") "Editar etiqueta" else "Edit Label"
+    val editLabelOption get() = localized("Editar etiquetas", "Edit tags")
 
-    val deletePlaylistOption: String
-        get() = if (language == "Es") "Eliminar de la playlist" else "Delete from the playlist"
+    val deletePlaylistOption get() = localized("Eliminar de la lista", "Delete from the playlist")
 
-    val deleteDeviceOption: String
-        get() = if (language == "Es") "Eliminar del dispositivo" else "Delete from the device"
+    val deleteDeviceOption get() = localized("Eliminar del dispositivo", "Delete from the device")
 
-    val deleteDevice11Option: String
-        get() = if (language == "Es") "Eliminar solo disponible en Android 11+" else "Delete only available on Android 11+"
+    val deleteDevice11Option get() = localized("Eliminar solo disponible en Android 11+", "Delete only available on Android 11+")
 
-    val selectPlaylistOption: String
-        get() = if (language == "Es") "Selecciona una Playlist" else "Select a Playlist"
+    val selectPlaylistOption get() = localized("Selecciona una lista", "Select a Playlist")
 
-    val shuffelAlbumButton: String
-        get() = if (language == "Es") "Reproducir Aleatoriamente" else "Play Randomly"
+    val shuffelAlbumButton get() = localized("Reproducir en aleatorio", "Shuffle play")
 
-    val HistoryTitle: String
-        get() = if (language == "Es") "Historial de hoy" else "Daily History"
+    val HistoryTitle get() = localized("Historial de hoy", "Daily History")
 
-    val newSongsTitle: String
-        get() = if (language == "Es") "Nuevas canciones" else "New songs"
+    val newSongsTitle get() = newSongs
 
-    val noPlaylistsTitle: String
-        get() = if (language == "Es") "No tienes playlists" else "You don't have any playlists"
+    val noPlaylistsTitle get() = localized("No tienes listas", "You don't have any playlists")
 
-    val newPlaylistTitle: String
-        get() = if (language == "Es") "Nueva Playlist" else "New Playlist"
+    val newPlaylistTitle get() = localized("Nueva lista", "New Playlist")
 
-    val namePlaylistPlaceholder: String
-        get() = if (language == "Es") "Nombre de la playlist" else "Name of the playlist"
+    val namePlaylistPlaceholder get() = localized("Nombre de la lista", "Name of the playlist")
 
-    val selectImageButton: String
-        get() = if (language == "Es") "Seleccionar Imagen" else "Select Image"
+    val selectImageButton get() = localized("Seleccionar imagen", "Select Image")
 
-    val createButton: String
-        get() = if (language == "Es") "Crear" else "Create"
+    val createButton get() = localized("Crear", "Create")
 
-    val saveButton: String
-        get() = if (language == "Es") "Guardar" else "Save"
+    val saveButton get() = localized("Guardar", "Save")
 
-    val cancelButton: String
-        get() = if (language == "Es") "Cancelar" else "Cancel"
+    val cancelButton get() = localized("Cancelar", "Cancel")
 
-    val editPlaylistOption: String
-        get() = if (language == "Es") "Editar Playlist" else "Edit Playlist"
+    val editPlaylistOption get() = localized("Editar lista", "Edit Playlist")
 
-    val deleteComPlaylistOption: String
-        get() = if (language == "Es") "Eliminar Playlist" else "Delete Playlist"
+    val deleteComPlaylistOption get() = localized("Eliminar lista", "Delete Playlist")
 
-    val addSongstoPlaylistTitle: String
-        get() = if (language == "Es") "Agrega alguna canción a la playlist" else "Add some songs to the playlist"
+    val addSongstoPlaylistTitle get() = localized("Agrega alguna canción a la lista", "Add some songs to the playlist")
 
-    val SettingsTitle: String
-        get() = if (language == "Es") "Configuración" else "Settings"
+    val SettingsTitle get() = localized("Configuración", "Settings")
 
-    val excludeAudios: String
-        get() = if (language == "Es") "Excluir audios de WhatsApp" else "Exclude WhatsApp audios"
+    val excludeAudios get() = localized("Excluir audios de WhatsApp", "Exclude WhatsApp audios")
 
-    val searchPlaceholder: String
-        get() = if (language == "Es") "Buscar..." else "Search..."
+    val searchPlaceholder get() = localized("Buscar...", "Search...")
 
-    val loadingPlaceholder: String
-        get() = if (language == "Es") "Cargando..." else "Loading..."
+    val loadingPlaceholder get() = localized("Cargando...", "Loading...")
 
     val daysOfWeek: List<String>
         get() = if (language == "Es") {
@@ -125,108 +166,88 @@ object AppText {
             listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
         }
 
-    val editLabelScreen: String
-        get() = if (language == "Es") "Editor de etiquetas" else "Label Editor"
+    val editLabelScreen get() = localized("Editor de etiquetas", "Tag editor")
 
-    val fileRouteTitle: String
-        get() = if (language == "Es") "Ruta de archivo" else "File route"
+    val fileRouteTitle get() = localized("Ruta de archivo", "File path")
 
-    val coverTitle: String
-        get() = if (language == "Es") "Caratula" else "Cover"
+    val coverTitle get() = localized("Carátula", "Cover")
 
-    val useCoverButton: String
-        get() = if (language == "Es") "Usar carátula del álbum" else "Use Album Cover"
+    val useCoverButton get() = localized("Usar carátula del álbum", "Use Album Cover")
 
-    val songTitleTitle: String
-        get() = if (language == "Es") "Título de la canción" else "Song Title"
+    val songTitleTitle get() = localized("Título de la canción", "Song Title")
 
-    val artistsLabelTitle: String
-        get() = if (language == "Es") "Artista(s)" else "Artist(s)"
+    val artistsLabelTitle get() = localized("Artista(s)", "Artist(s)")
 
-    val albumLabelTitle: String
-        get() = if (language == "Es") "Álbum" else "Album"
+    val albumLabelTitle get() = localized("Álbum", "Album")
 
-    val artistAlbumLabelTitle: String
-        get() = if (language == "Es") "Artista del álbum" else "Artist Album"
+    val artistAlbumLabelTitle get() = localized("Artista del álbum", "Album artist")
 
-    val yearLabelTitle: String
-        get() = if (language == "Es") "Año" else "Year"
+    val yearLabelTitle get() = localized("Año", "Year")
 
-    val trackNumberLabelTitle: String
-        get() = if (language == "Es") "Número de pista" else "Track Number"
+    val trackNumberLabelTitle get() = localized("Número de pista", "Track Number")
 
-    val mutipleEditionTitle: String
-        get() = if (language == "Es") "Edición múltiple" else "Multiple Edition"
+    val mutipleEditionTitle get() = localized("Edición múltiple", "Edit multiple tracks")
 
-    val noChangeText: String
-        get() = if (language == "Es") "Sin cambio" else "No Change"
+    val noChangeText get() = localized("Sin cambio", "No Change")
 
-    val newText: String
-        get() = if (language == "Es") "Nuevo" else "New"
+    val newText get() = localized("Nuevo", "New")
 
-    val newImageText: String
-        get() = if (language == "Es") "Nuevo (elegir imagen)" else "New(choose image)"
+    val newImageText get() = localized("Nuevo (elegir imagen)", "New (choose image)")
 
-    val albumCoverText: String
-        get() = if (language == "Es") "Imagen de álbum" else "Album Cover"
+    val albumCoverText get() = localized("Imagen de álbum", "Album Cover")
 
-    val queueTitle: String
-        get() = if (language == "Es") "Cola de reproducción" else "Reproduction Queue"
+    val queueTitle get() = localized("Cola de reproducción", "Playback queue")
 
-    val grantedPermissionsToast: String
-        get() = if (language == "Es") "Permisos otorgados correctamente. Reiniciando la app" else "Permissions granted successfully. Restarting the app"
+    val grantedPermissionsToast get() = localized("Permisos otorgados correctamente. Reiniciando la app", "Permissions granted successfully. Restarting the app")
 
-    val deniedPermissionsToast: String
-        get() = if (language == "Es") "Permisos denegados. Cerrando aplicación" else "Permissions denied. Closing the app"
+    val deniedPermissionsToast get() = localized("Permisos denegados. Cerrando aplicación", "Permissions denied. Closing the app")
 
-    val songDeletedToast: String
-        get() = if (language == "Es") "Canción eliminada" else "Song deleted"
+    val songDeletedToast get() = localized("Canción eliminada", "Song deleted")
 
-    val songNotDeletedToast: String
-        get() = if (language == "Es") "No se pudo eliminar la canción" else "Song not deleted"
+    val songNotDeletedToast get() = localized("No se pudo eliminar la canción", "Song not deleted")
 
-    val notEditionToast: String
-        get() = if (language == "Es") "Permiso denegado para editar la canción" else "Permission denied to edit the song"
+    val notEditionToast get() = localized("Edición cancelada. No se concedió el permiso.", "Edit canceled. Permission was not granted.")
 
-    val errorPermissionToast: String
-        get() = if (language == "Es") "Error al solicitar permiso de edición" else "Error requesting permission to edit"
+    val errorPermissionToast get() = localized("Error al solicitar permiso de edición", "Error requesting permission to edit")
 
-    val notEditionSongsToast: String
-        get() = if (language == "Es") "Permiso denegado para editar canciones" else "Permission denied to edit the songs"
+    val notEditionSongsToast get() = notEditionToast
 
-    val deletedSongToast: String
-        get() = if (language == "Es") "Canción eliminada de la playlist" else "Song deleted from the playlist"
+    val deletedSongToast get() = localized("Canción eliminada de la lista", "Song deleted from the playlist")
 
-    val songQueueToast: String
-        get() = if (language == "Es") "Canción agregada a la cola" else "Song added to the queue"
+    val songQueueToast get() = localized("Canción agregada a la cola", "Song added to the queue")
 
-    val songSuccessToast: String
-        get() = if (language == "Es") "Canción actualizada correctamente" else "Song updated successfully"
+    val songSuccessToast get() = localized("Canción actualizada correctamente", "Song updated successfully")
 
-    val notSupportedToast: String
-        get() = if (language == "Es") "Formato no soportado" else "Format not supported "
+    val notSupportedToast get() = localized("Formato de audio no compatible", "Unsupported audio format")
 
-    val requiredPermissionToast: String
-        get() = if (language == "Es") "Permiso requerido para editar" else "Permission required to edit"
+    internal fun editIssue(issue: M4aIssue) = when (issue.reason) {
+        M4aIssue.Reason.STRUCTURE -> localized("Estructura M4A no admitida o incompleta", "Unsupported or incomplete M4A layout")
+        M4aIssue.Reason.TRACKS -> localized("Esta combinación de pistas no admite edición", "Unsupported track layout")
+        M4aIssue.Reason.PROTECTED -> localized("No se puede editar audio protegido", "Protected audio cannot be edited")
+        M4aIssue.Reason.CODEC -> localized("Códec M4A no admitido para edición", "Unsupported M4A codec for editing")
+        M4aIssue.Reason.METADATA -> localized("Formato de metadatos M4A no admitido", "Unsupported M4A metadata format")
+        M4aIssue.Reason.FRAGMENTS -> localized("Índice de fragmentos M4A no admitido", "Unsupported M4A fragment index")
+        M4aIssue.Reason.ARTWORK -> localized("Elige una carátula JPG o PNG para este M4A", "Choose JPG or PNG artwork for this M4A")
+        M4aIssue.Reason.VALIDATION -> localized("No se pudo validar el audio. Se conservó el original", "Audio validation failed. Original kept")
+    }
 
-    val errorUpdateToast: String
-        get() = if (language == "Es") "Error al actualizar la canción" else "Error updating the song"
+    val requiredPermissionToast get() = localized("Autoriza a HardMusic a modificar los archivos seleccionados.", "Allow HardMusic to edit the selected files.")
 
-    val SuccessSongsToast: String
-        get() = if (language == "Es") "Canciones actualizadas correctamente" else "Songs updated successfully"
+    val errorUpdateToast get() = localized("Error al actualizar la canción", "Error updating the song")
 
-    val errorUpdatesToast: String
-        get() = if (language == "Es") "Error al actualizar canciones" else "Error updating songs"
+    val SuccessSongsToast get() = localized("Canciones actualizadas correctamente", "Songs updated successfully")
 
-    val searchOnlineButton: String
-        get() = if (language == "Es") "Buscar online" else "Search online"
+    val errorUpdatesToast get() = localized("Error al actualizar canciones", "Error updating songs")
 
-    val calendarTitle: String
-        get() = if (language == "Es") "Calendario" else "Calendar"
+    val internetRequired get() = if (language == "Es") "Se requiere conexión a Internet" else "Internet connection required"
+    val noCovers get() = if (language == "Es") "No se encontraron carátulas" else "No covers found"
+    val coverError get() = if (language == "Es") "No se pudo obtener la carátula" else "Could not load cover"
 
-    val english: String
-        get() = if (language == "Es") "Ingles" else "English"
+    val searchOnlineButton get() = localized("Buscar online", "Search online")
 
-    val spanish: String
-        get() = if (language == "Es") "Español" else "Spanish"
+    val calendarTitle get() = localized("Calendario", "Calendar")
+
+    val english get() = localized("Inglés", "English")
+
+    val spanish get() = localized("Español", "Spanish")
 }

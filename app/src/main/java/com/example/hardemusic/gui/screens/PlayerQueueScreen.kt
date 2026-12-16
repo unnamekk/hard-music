@@ -1,10 +1,14 @@
 package com.example.hardemusic.gui.screens
 
+import com.example.hardemusic.ui.theme.MusicDesign
+import com.example.hardemusic.gui.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -47,17 +51,15 @@ fun PlayerQueueScreen(
     val currentSong by mainViewModel.currentSong.collectAsState()
     val currentIndex by mainViewModel.currentIndexFlow.collectAsState()
 
-    val pageSize = 20
-    val currentPage = currentIndex / pageSize
-    val start = currentPage * pageSize
-    val end = (start + pageSize).coerceAtMost(queue.size)
-    val visibleQueue = queue.subList(start, end)
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    androidx.compose.runtime.LaunchedEffect(currentIndex, queue.size) {
+        if (currentIndex in queue.indices) listState.scrollToItem(currentIndex)
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
-            .padding(16.dp)
+            .padding(horizontal = 4.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -66,27 +68,28 @@ fun PlayerQueueScreen(
             IconButton(onClick = onBack) {
                 Icon(
                     Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Volver",
-                    tint = Color.White
+                    contentDescription = AppText.backLabel,
+                    tint = MusicDesign.Primary
                 )
             }
             Text(
                 text = AppText.queueTitle,
-                color = Color.White,
-                fontSize = 20.sp,
-                modifier = Modifier.padding(start = 8.dp)
+                color = MusicDesign.Primary,
+                fontSize = 21.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f)
             )
+            SoundWave(Modifier.size(54.dp, 22.dp), MusicDesign.Accent)
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(Modifier.height(10.dp))
 
-
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            itemsIndexed(visibleQueue) { index, song ->
+        if (queue.isEmpty()) com.example.hardemusic.gui.EmptyLibrary(AppText.noSongsTitle)
+        LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            itemsIndexed(queue) { index, song ->
                 PlaybackQueueItem(
                     song = song,
-                    isCurrent = song.title == currentSong?.title && song.artist == currentSong?.artist,
-                    onClick = { mainViewModel.playFromQueue(song) }
+                    isCurrent = index == currentIndex && song.uri == currentSong?.uri,
+                    onClick = { mainViewModel.playFromQueue(song, index) }
                 )
             }
         }
@@ -99,13 +102,13 @@ fun PlaybackQueueItem(
     isCurrent: Boolean,
     onClick: () -> Unit
 ) {
-    val backgroundColor = if (isCurrent) Color(0xFF1A1A1A) else Color.Transparent
+    val backgroundColor = if (isCurrent) MusicDesign.Active else Color.Transparent
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .background(backgroundColor)
+            .clip(RoundedCornerShape(16.dp)).background(backgroundColor)
             .clickable { onClick() }
             .padding(vertical = 8.dp, horizontal = 12.dp)
     ) {
@@ -116,27 +119,20 @@ fun PlaybackQueueItem(
                 contentDescription = null,
                 modifier = Modifier
                     .size(48.dp)
-                    .clip(RoundedCornerShape(6.dp)),
+                    .artwork(),
                 contentScale = ContentScale.Crop
             )
-        } ?: Box(
-            modifier = Modifier
-                .size(48.dp)
-                .background(Color.DarkGray, RoundedCornerShape(6.dp))
-        )
+        } ?: Vinyl(Modifier.size(48.dp))
 
         Spacer(modifier = Modifier.width(12.dp))
 
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = song.title, color = Color.White, fontSize = 16.sp)
-            Text(text = song.artist, color = Color.Gray, fontSize = 14.sp)
-        }
+        TrackText(song.title, song.artist, Modifier.weight(1f), isCurrent)
 
         if (isCurrent) {
             Icon(
                 imageVector = Icons.Default.Equalizer,
-                contentDescription = "Reproduciendo",
-                tint = Color(0xFF9F6D5C),
+                contentDescription = AppText.nowPlaying,
+                tint = MusicDesign.Accent,
                 modifier = Modifier.size(20.dp)
             )
         }

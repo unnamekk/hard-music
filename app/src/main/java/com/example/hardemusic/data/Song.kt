@@ -14,5 +14,9 @@ data class Song(
     val albumArtist: String? = null,
     val year: Int? = null,
     val albumName: String? = null,
-    val path: String? = null
+    val path: String? = null,
+    val durationMs: Long = 0L,
+    val isMusic: Boolean = true,
+    val genre: String? = null,
+    val quality: String? = null
 )
