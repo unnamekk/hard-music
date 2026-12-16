@@ -14,7 +14,7 @@ La reproducción, la gestión de listas y la edición local funcionan **sin cone
 [Descargar el último APK](https://github.com/unnamekk/hard-music/releases/latest/download/app-release.apk) · [Ver versiones y novedades](https://github.com/unnamekk/hard-music/releases) · [Reportar un problema](https://github.com/unnamekk/hard-music/issues)
 
 <p align="center">
-  <img src="./Screenshots%20-%20HardMusic.jpg" alt="Vistas de la biblioteca y el reproductor de HardMusic" width="100%">
+  <img src="./Screenshots%20-%20HardMusic.png" alt="Vistas de la biblioteca y el reproductor de HardMusic" width="100%">
 </p>
 
 ## Instalación
