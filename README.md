@@ -1,6 +1,6 @@
 
 <p align="center">
-  <img src="./Banner%20-%20HardMusic.jpg" alt="HardMusic" width="100%">
+  <img src="./Banner%20-%20HardMusic.png" alt="HardMusic" width="100%">
 </p>
 
 # HardMusic para Android
