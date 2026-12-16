@@ -1,5 +1,7 @@
 package com.example.hardemusic.viewmodel
 
+import com.example.hardemusic.data.AppText
+import kotlinx.coroutines.isActive
 import android.app.Application
 import android.content.ContentUris
 import android.net.Uri
@@ -19,16 +21,19 @@ class AlbumsViewModel(application: Application) :
     private val _albums = MutableStateFlow<List<Album>>(emptyList())
     val albums: StateFlow<List<Album>> = _albums
 
+    private val _ready = MutableStateFlow(false)
+    val ready: StateFlow<Boolean> = _ready
+    private val context = application.applicationContext
+
     init {
         loadAlbums()
     }
 
-    var context = getApplication<Application>().applicationContext
-    var mainViewModel = ViewModelBridge.mainViewModel
-
+    private var loading: kotlinx.coroutines.Job? = null
     fun loadAlbums() {
-        viewModelScope.launch {
-            val excludeWhatsApp = mainViewModel?.excludeWhatsApp?.value ?: false
+        loading?.cancel()
+        loading = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val excludeWhatsApp = ViewModelBridge.mainViewModel?.excludeWhatsApp?.value ?: false
 
             val resolver = getApplication<Application>().contentResolver
             val uri = MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI
@@ -39,7 +44,7 @@ class AlbumsViewModel(application: Application) :
                 MediaStore.Audio.Albums.ALBUM_ART
             )
 
-            val cursor = resolver.query(uri, projection, null, null, null)
+            val cursor = try { resolver.query(uri, projection, null, null, null) } catch (_: SecurityException) { null }
             val albumsList = mutableListOf<Album>()
 
             cursor?.use {
@@ -50,8 +55,8 @@ class AlbumsViewModel(application: Application) :
 
                 while (it.moveToNext()) {
                     val id = it.getLong(idColumn)
-                    val name = it.getString(nameColumn) ?: "Álbum desconocido"
-                    val artist = it.getString(artistColumn) ?: "Artista desconocido"
+                    val name = it.getString(nameColumn) ?: AppText.unknownAlbum
+                    val artist = it.getString(artistColumn) ?: AppText.unknownArtist
                     val artPath = it.getString(artColumn)
                     val artUri =
                         if (artPath != null) Uri.parse(artPath) else ContentUris.withAppendedId(
@@ -64,8 +69,9 @@ class AlbumsViewModel(application: Application) :
                 }
             }
 
+            if (!kotlinx.coroutines.currentCoroutineContext().isActive) return@launch
             _albums.value = albumsList.sortedBy { it.name.lowercase() }
+            _ready.value = true
         }
     }
 }
-

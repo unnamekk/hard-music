@@ -1,5 +1,10 @@
 package com.example.hardemusic.gui.screens
 
+import androidx.compose.runtime.remember
+import com.example.hardemusic.ui.theme.MusicDesign
+import com.example.hardemusic.gui.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.*
 import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -16,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -24,7 +28,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -44,15 +47,19 @@ fun ArtistsScreen(
     val artists by artistsViewModel.artists.collectAsState()
     val listState = rememberLazyListState()
 
-    val grouped = artists
-        .sortedBy { it.name.lowercase() }
-        .groupBy { it.name.firstOrNull()?.uppercaseChar() ?: '#' }
+    val grouped = remember(artists) { artists.groupBy { it.name.firstOrNull()?.uppercaseChar() ?: '#' } }
+    val indexMap = remember(grouped) {
+        var index = 0
+        grouped.mapValues { (_, group) ->
+            val start = index
+            index += 1 + (group.size + 2) / 3
+            start
+        }
+    }
 
-    val indexMap = mutableMapOf<Char, Int>()
-    var indexCounter = 0
-    grouped.forEach { (char, artistsInGroup) ->
-        indexMap[char] = indexCounter
-        indexCounter += 1 + (artistsInGroup.size + 2) / 3
+    if (grouped.isEmpty()) {
+        EmptyLibrary(com.example.hardemusic.data.AppText.noSongsTitle)
+        return
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -64,28 +71,22 @@ fun ArtistsScreen(
         ) {
             grouped.forEach { (char, artistsInGroup) ->
                 item {
-                    Text(
-                        text = char.toString(),
-                        color = Color.Cyan,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 8.dp)
-                    )
+                    SectionLetter(char.toString())
                 }
 
                 items(artistsInGroup.chunked(3)) { rowGroup ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                            .padding(horizontal = 2.dp, vertical = 7.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         rowGroup.forEach { artist ->
                             Column(
                                 modifier = Modifier
-                                    .weight(1f)
+                                    .weight(1f).clip(RoundedCornerShape(16.dp))
                                     .clickable {
-                                        navController.navigate("artist_detail/${Uri.encode(artist.name)}")
+                                        navController.navigate("artist_detail/${Uri.encode(artist.name)}") { launchSingleTop = true }
                                     },
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
@@ -93,15 +94,14 @@ fun ArtistsScreen(
                                     painter = rememberAsyncImagePainter(artist.albumArtUri),
                                     contentDescription = null,
                                     modifier = Modifier
-                                        .size(72.dp)
-                                        .clip(CircleShape),
+                                        .size(82.dp).artwork(50.dp),
                                     contentScale = ContentScale.Crop
                                 )
-                                Spacer(modifier = Modifier.height(4.dp))
+                                Spacer(Modifier.height(8.dp))
                                 Text(
                                     text = artist.name,
-                                    color = Color.White,
-                                    fontSize = 12.sp,
+                                    color = MusicDesign.Primary,
+                                    fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium,
                                     textAlign = TextAlign.Center,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,

@@ -1,5 +1,13 @@
 package com.example.hardemusic.gui.screens
 
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.MaterialTheme
+import com.example.hardemusic.ui.theme.MusicDesign
+import com.example.hardemusic.gui.*
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.*
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -54,16 +62,52 @@ fun MainScreen(
     navController: NavHostController,
     viewModel: MainViewModel,
     profileViewModel: UserProfileViewModel = viewModel(),
-    albumsViewModel: AlbumsViewModel = viewModel()
+    albumsViewModel: AlbumsViewModel
 ) {
-    Column(
-    )
-    {
-        WelcomeSection(profileViewModel)
-        Spacer(modifier = Modifier.height(24.dp))
-        MenuButtons(navController, viewModel)
-        Spacer(modifier = Modifier.height(24.dp))
-        SuggestionsSection(albumsViewModel, viewModel, navController)
+    val model = (LocalContext.current as com.example.hardemusic.MainActivity).playlistModel
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        MusicDesign.look.home.forEach { section ->
+            androidx.compose.runtime.key(section) {
+                when (section) {
+                    "profile" -> WelcomeSection(profileViewModel)
+                    "actions" -> MenuButtons(navController)
+                    "shuffle" -> MenuButtonItem(AppText.shuffle, Modifier.fillMaxWidth().heightIn(min = 70.dp),
+                        Icons.Default.Shuffle, featured = true) { viewModel.playRandomSong() }
+                    "suggestions" -> SuggestionsSection(albumsViewModel, navController)
+                    "history" -> {
+                        val recent by viewModel.historyToday.collectAsState()
+                        SectionLetter(AppText.history)
+                        if (recent.isEmpty()) EmptyLibrary(AppText.noSongsTitle)
+                        recent.take(3).forEach { track ->
+                            TrackText(track.title, track.artist, Modifier.fillMaxWidth().recordPanel()
+                                .clickable { viewModel.playFrom(track) }.padding(12.dp))
+                        }
+                    }
+                    "queue" -> {
+                        val queue by viewModel.playbackQueue.collectAsState()
+                        val index by viewModel.currentIndexFlow.collectAsState()
+                        val next = queue.getOrNull(index + 1) ?: queue.getOrNull(index)
+                        MenuButtonItem(AppText.queueTitle + (next?.let { " · " + it.title.take(42) } ?: ""),
+                            Modifier.fillMaxWidth(), Icons.Default.LibraryMusic) { navController.navigate("playback_queue") { launchSingleTop = true } }
+                    }
+                    "lists" -> {
+                        val lists by model.playlists.collectAsState()
+                        SectionLetter(AppText.listLabel)
+                        if (lists.isEmpty()) TextButton({ navController.navigate("playlists") { launchSingleTop = true } }) { Text(AppText.newPlaylistTitle) }
+                        lists.take(3).forEach { list ->
+                            Row(Modifier.fillMaxWidth().recordPanel().clickable {
+                                navController.navigate("playlist_detail/" + android.net.Uri.encode(list.name)) { launchSingleTop = true }
+                            }.padding(10.dp), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                PlaylistCover(list, Modifier.size(44.dp))
+                                TrackText(list.name, AppText.tracks(list.songs.size), Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
 }
@@ -83,39 +127,38 @@ fun WelcomeSection(profileViewModel: UserProfileViewModel) {
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(top = 16.dp)
+        modifier = Modifier.fillMaxWidth().recordPanel(24.dp).padding(18.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(48.dp)
-                .background(Color.Yellow, shape = CircleShape)
+                .size(58.dp).clip(CircleShape)
+                .background(MusicDesign.Raised)
                 .clickable { imagePickerLauncher.launch("image/*") },
             contentAlignment = Alignment.Center
         ) {
             if (imageUri != null) {
                 Image(
                     painter = rememberAsyncImagePainter(imageUri),
-                    contentDescription = "Perfil",
+                    contentDescription = AppText.localized("Perfil", "Profile"),
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(58.dp)
                         .clip(CircleShape),
                     contentScale = ContentScale.Crop
                 )
             } else {
-                Text(AppText.profilePlaceholder, fontSize = 24.sp)
+                Vinyl(Modifier.size(56.dp))
             }
         }
 
         Spacer(modifier = Modifier.width(12.dp))
 
-
         Row(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(
-                modifier = Modifier.clickable { editingName = true }
+                modifier = Modifier.weight(1f).clickable { editingName = true }
             ) {
-                Text(AppText.welcome, color = Color.White, fontSize = 16.sp)
+                Text(AppText.welcome, color = MusicDesign.Secondary, fontSize = 14.sp)
 
                 if (editingName) {
                     BasicTextField(
@@ -123,16 +166,16 @@ fun WelcomeSection(profileViewModel: UserProfileViewModel) {
                         onValueChange = { profileViewModel.updateName(it) },
                         singleLine = true,
                         textStyle = androidx.compose.ui.text.TextStyle(
-                            color = Color.White,
+                            color = MusicDesign.Primary,
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold
                         ),
                         modifier = Modifier
-                            .background(Color.DarkGray, RoundedCornerShape(4.dp))
+                            .background(MusicDesign.Raised, RoundedCornerShape(4.dp))
                             .padding(horizontal = 4.dp, vertical = 2.dp)
                     )
                 } else {
-                    Text(name, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text(name, color = MusicDesign.Primary, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
             }
 
@@ -143,8 +186,12 @@ fun WelcomeSection(profileViewModel: UserProfileViewModel) {
                     Icon(
                         imageVector = Icons.Default.Check,
                         contentDescription = AppText.saveName,
-                        tint = Color.White
+                        tint = MusicDesign.Primary
                     )
+                }
+            } else {
+                IconButton(onClick = { editingName = true }) {
+                    Icon(Icons.Default.Edit, AppText.namePlaceholder, tint = MusicDesign.Secondary, modifier = Modifier.size(19.dp))
                 }
             }
         }
@@ -152,81 +199,71 @@ fun WelcomeSection(profileViewModel: UserProfileViewModel) {
 }
 
 @Composable
-fun MenuButtons(navController: NavHostController, viewModel: MainViewModel) {
-    val context = LocalContext.current
+private fun MenuButtons(navController: NavHostController) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             MenuButtonItem(
                 AppText.history, Modifier
                     .weight(1f)
-                    .height(80.dp)
+                    .heightIn(min = 104.dp), Icons.Default.History
             ) {
-                navController.navigate("historial")
+                navController.navigate("historial") { launchSingleTop = true }
             }
             MenuButtonItem(
                 AppText.newSongs, Modifier
                     .weight(1f)
-                    .height(80.dp)
+                    .heightIn(min = 104.dp), Icons.Default.LibraryMusic
             ) {
-                viewModel.loadRecentlyAddedSongs(context)
-                navController.navigate("añadidos")
+                navController.navigate("añadidos") { launchSingleTop = true }
             }
-        }
-        Spacer(modifier = Modifier.height(16.dp))
-
-        MenuButtonItem(
-            AppText.shuffle, Modifier
-                .fillMaxWidth()
-                .height(80.dp)
-        ) {
-            viewModel.playRandomSong()
         }
     }
 }
 
 @Composable
-fun MenuButtonItem(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Box(
-        modifier = modifier
-            .background(Color.DarkGray, shape = RoundedCornerShape(12.dp))
-            .clickable { onClick() },
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = text,
-            color = Color.White,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold
-        )
+private fun MenuButtonItem(
+    text: String, modifier: Modifier, icon: androidx.compose.ui.graphics.vector.ImageVector,
+    featured: Boolean = false, onClick: () -> Unit
+) {
+    val base = if (featured) modifier.clip(MusicDesign.Shape).background(
+        androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(MusicDesign.Accent, androidx.compose.ui.graphics.lerp(MusicDesign.Accent, MusicDesign.Primary, .35f)))
+    ) else modifier.recordPanel()
+    val tile = base.clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp)
+    if (featured) {
+        Row(tile, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(icon, null, tint = MusicDesign.Black)
+            Text(text, Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = MusicDesign.Black)
+            SoundWave(Modifier.size(78.dp, 32.dp), MusicDesign.Black.copy(alpha = .7f))
+        }
+    } else {
+        Column(tile, verticalArrangement = Arrangement.SpaceBetween) {
+            Icon(icon, null, tint = MusicDesign.Accent, modifier = Modifier.size(25.dp))
+            Spacer(Modifier.height(10.dp))
+            Text(text, color = MusicDesign.Primary, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
+        }
     }
 }
 
 @Composable
 fun SuggestionsSection(
     albumsViewModel: AlbumsViewModel,
-    mainViewModel: MainViewModel,
     navController: NavHostController
 ) {
     val albums by albumsViewModel.albums.collectAsState()
-    val excludeWhatsApp = mainViewModel.excludeWhatsApp.collectAsState().value
-
-    val filteredAlbums = remember(albums, excludeWhatsApp) {
-        if (excludeWhatsApp) {
-            albums.filter { !it.name.contains("WhatsApp", ignoreCase = true) }
-        } else albums
+    // Only five covers are displayed. Sample indices without copying the whole library.
+    val shuffled = remember(albums) {
+        if (albums.size <= 5) albums.shuffled()
+        else generateSequence { albums.indices.random() }.distinct().take(5).map(albums::get).toList()
     }
-
-    val shuffled = remember(filteredAlbums) { filteredAlbums.shuffled().take(5) }
 
     Column {
         Text(
             AppText.suggestions,
-            color = Color.White,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Bold
+            color = MusicDesign.Primary,
+            style = MaterialTheme.typography.titleLarge
         )
         Spacer(modifier = Modifier.height(12.dp))
 
@@ -239,34 +276,32 @@ fun SuggestionsSection(
             shuffled.forEach { album ->
                 Column(
                     modifier = Modifier
-                        .width(120.dp)
+                        .width(148.dp)
                         .clickable {
-                            navController.navigate("album_detail/${album.id}")
+                            navController.navigate("album_detail/${album.id}") { launchSingleTop = true }
                         }
                 ) {
                     Image(
                         painter = rememberAsyncImagePainter(album.albumArtUri),
                         contentDescription = null,
                         modifier = Modifier
-                            .size(120.dp)
-                            .clip(RoundedCornerShape(12.dp)),
+                            .size(148.dp).artwork(18.dp),
                         contentScale = ContentScale.Crop
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(Modifier.height(9.dp))
                     ScrollingText(
                         text = album.name,
                         modifier = Modifier.fillMaxWidth()
                     )
                     Text(
                         text = album.artist,
-                        color = Color.Gray,
+                        color = MusicDesign.Secondary,
                         fontSize = 12.sp,
                         maxLines = 1
                     )
                 }
             }
         }
-        Spacer(modifier = Modifier.height(72.dp))
+        Spacer(modifier = Modifier.height(18.dp))
     }
 }
-

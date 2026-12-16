@@ -1,24 +1,21 @@
 package com.example.hardemusic
 
+import com.example.hardemusic.gui.notifyUser
+import com.example.hardemusic.gui.NoticeKind
+import androidx.activity.viewModels
+import com.example.hardemusic.viewmodel.PlaylistViewModel
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
-import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.provider.MediaStore
 import android.support.v4.media.session.MediaSessionCompat
-import android.view.LayoutInflater
-import android.widget.ImageView
-import android.widget.TextView
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -26,10 +23,12 @@ import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
-import androidx.core.app.ActivityCompat
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.example.hardemusic.gui.screens.WelcomeScreen
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModelProvider
-import androidx.navigation.NavController
 import androidx.navigation.compose.rememberNavController
 import com.example.hardemusic.NotificationHelper.Companion.CHANNEL_ID
 import com.example.hardemusic.data.AppText
@@ -42,144 +41,114 @@ import com.example.hardemusic.viewmodel.MainViewModel.ViewModelBridge
 
 @Suppress("DEPRECATION")
 class MainActivity : ComponentActivity() {
-    private lateinit var permissionLauncher: ActivityResultLauncher<Array<String>>
+    private val onboarding by lazy { getSharedPreferences("onboarding", MODE_PRIVATE) }
+    private val audioPermission get() = if (Build.VERSION.SDK_INT >= 33)
+        Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
+
+    private var access by mutableStateOf(LibraryAccess())
+    private val permissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        refreshAccess(continueToLibrary = true)
+    }
+    private val settingsLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        refreshAccess(continueToLibrary = true)
+    }
 
     private lateinit var deleteSongLauncher: ActivityResultLauncher<IntentSenderRequest>
-    private var pendingDeleteSong: Song? = null
+    internal val playlistModel: PlaylistViewModel by viewModels()
 
     private lateinit var viewModel: MainViewModel
 
-    private var navControllerRef: NavController? = null
+
 
     lateinit var notificationHelper: NotificationHelper
 
+    private lateinit var mediaSession: MediaSessionCompat
     private lateinit var noisyReceiver: NoisyAudioReceiver
 
-    private lateinit var editSongLauncher: ActivityResultLauncher<IntentSenderRequest>
-    private var pendingEditedSong: Song? = null
+    private var retryEdit: (() -> Unit)? = null
+    private val editSongLauncher =
+        registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+            val retry = retryEdit
+            retryEdit = null
+            if (result.resultCode == RESULT_OK) retry?.invoke()
+            else notifyUser(AppText.notEditionToast)
+        }
 
-
-    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     @SuppressLint("UnspecifiedRegisterReceiverFlag", "LocalContextConfigurationRead")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.example.hardemusic.ui.theme.MusicDesign.restore(this)
         enableEdgeToEdge()
 
+        viewModel = ViewModelProvider(this)[MainViewModel::class.java]
         createNotificationChannel(this)
-
-        val mediaSession = MediaSessionCompat(this, "HardeMusicSession")
+        mediaSession = MediaSessionCompat(this, "HardeMusicSession")
         mediaSession.setFlags(
             MediaSessionCompat.FLAG_HANDLES_MEDIA_BUTTONS or
                     MediaSessionCompat.FLAG_HANDLES_TRANSPORT_CONTROLS
         )
-        mediaSession.isActive = true
-        notificationHelper = NotificationHelper(this, mediaSession)
+        mediaSession.isActive = false
+        notificationHelper = NotificationHelper(applicationContext, mediaSession)
+        mediaSession.setSessionActivity(notificationHelper.pendingIntent)
 
         mediaSession.setCallback(object : MediaSessionCompat.Callback() {
             override fun onPlay() {
-                ViewModelBridge.mainViewModel?.togglePlayPause()
+                notificationHelper.transport("ACTION_PLAY")
             }
 
             override fun onPause() {
-                ViewModelBridge.mainViewModel?.togglePlayPause()
+                notificationHelper.transport("ACTION_PAUSE")
             }
 
             override fun onSkipToNext() {
-                ViewModelBridge.mainViewModel?.playNext()
+                notificationHelper.transport("ACTION_NEXT")
             }
 
             override fun onSkipToPrevious() {
                 ViewModelBridge.mainViewModel?.playPrevious()
             }
+
+            override fun onStop() = viewModel.dismissPlayback()
+            override fun onSeekTo(pos: Long) = viewModel.seekTo(pos.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt())
+            override fun onCustomAction(action: String?, extras: Bundle?) {
+                if (action == "ACTION_CLOSE") viewModel.dismissPlayback()
+            }
         })
 
-
-        val filter = IntentFilter().apply {
-            addAction("com.example.ACTION_PLAY")
-            addAction("com.example.ACTION_PAUSE")
-            addAction("com.example.ACTION_NEXT")
-            addAction("com.example.ACTION_PREVIOUS")
-            addAction("com.example.ACTION_CLOSE")
-        }
-        registerReceiver(MediaActionReceiver(), filter, RECEIVER_NOT_EXPORTED)
-
-        viewModel = ViewModelProvider(this)[MainViewModel::class.java]
         ViewModelBridge.mainViewModel = viewModel
         ViewModelBridge.notificationHelper = notificationHelper
         ViewModelBridge.mediaSession = mediaSession
 
-        permissionLauncher = registerForActivityResult(
-            ActivityResultContracts.RequestMultiplePermissions()
-        ) { permissions ->
-            val allGranted = permissions.values.all { it }
-
-            if (allGranted) {
-                showCustomToast(this, AppText.grantedPermissionsToast, true)
-
-                Handler(Looper.getMainLooper()).postDelayed({
-                    val intent = Intent(this, MainActivity::class.java)
-                    finish()
-                    startActivity(intent)
-                }, 1000)
-
-            } else {
-                showCustomToast(this, AppText.deniedPermissionsToast, false)
-
-                Handler(Looper.getMainLooper()).postDelayed({
-                    finishAffinity()
-                }, 1500)
-            }
-
-        }
-
-
-        checkPermissionsAndRequest()
-
+        viewModel.refreshControls()
+        if (savedInstanceState == null) handleWidget(intent)
+        refreshAccess()
         setContent {
             HardeMusicTheme {
-                val navController = rememberNavController()
-                navControllerRef = navController
-
-                MainLayout(
-                    viewModel = viewModel,
-                    navController = navController
-                )
+                com.example.hardemusic.gui.NoticeHost()
+                if (access.showWelcome) {
+                    WelcomeScreen(access = access, onContinue = ::continueFromWelcome)
+                } else {
+                    val navController = rememberNavController()
+                    androidx.compose.runtime.LaunchedEffect(viewModel) { viewModel.initializeLibrary(playlistModel) }
+                    MainLayout(viewModel = viewModel, navController = navController)
+                }
             }
         }
-
 
         deleteSongLauncher =
             registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-                if (result.resultCode == RESULT_OK) {
-                    showCustomToast(this, AppText.songDeletedToast, true)
-                    pendingDeleteSong?.let {
-                        navControllerRef?.navigate("home") {
-                            popUpTo(navControllerRef!!.graph.startDestinationId) {
-                                inclusive = true
-                            }
-                        }
-                    }
-                } else {
-                    showCustomToast(this, AppText.songNotDeletedToast, false)
-                }
-                pendingDeleteSong = null
-            }
-
-        editSongLauncher =
-            registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-                if (result.resultCode == RESULT_OK) {
-                    pendingEditedSong?.let { song ->
-                        viewModel.updateSong(this, song)
-                        navControllerRef?.navigate("calendar") {
-                            popUpTo(navControllerRef!!.graph.startDestinationId) {
-                                inclusive = true
-                            }
-                        }
-                    }
-                } else {
-                    showCustomToast(this, AppText.notEditionToast, false)
-                }
-                pendingEditedSong = null
+                val accepted = result.resultCode == RESULT_OK
+                val removed = viewModel.completeDeletion(accepted)
+                if (accepted) {
+                    if (removed.isEmpty()) viewModel.loadSongs()
+                    else playlistModel.removeFiles(removed)
+                    ViewModelProvider(this)[com.example.hardemusic.viewmodel.AlbumsViewModel::class.java].loadAlbums()
+                    notifyUser(AppText.deletedCount(removed.size), NoticeKind.SUCCESS)
+                } else notifyUser(AppText.songNotDeletedToast)
             }
 
         noisyReceiver = NoisyAudioReceiver()
@@ -189,121 +158,113 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        if (!isChangingConfigurations) {
+            viewModel.dismissPlayback()
+            MusicWidget.render(this, null, false, null)
+        }
+        if (ViewModelBridge.mediaSession === mediaSession) {
+            ViewModelBridge.mediaSession = null
+            ViewModelBridge.notificationHelper = null
+        }
+        mediaSession.release()
         super.onDestroy()
-        notificationHelper.cancelNotification()
         if (::noisyReceiver.isInitialized) {
             unregisterReceiver(noisyReceiver)
         }
     }
 
     override fun onStop() {
+        viewModel.checkpoint()
         super.onStop()
+    }
 
-        val isPlaying = viewModel.isPlaying.value
-        if (!isPlaying) {
-            viewModel.currentSong.value?.let {
-                notificationHelper.showNotification(it, isPlaying = false)
-            }
-            notificationHelper.cancelNotification()
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        handleWidget(intent)
+    }
+
+    private fun handleWidget(intent: android.content.Intent?) {
+        val action = intent?.action ?: return
+        if (action in listOf("widget.ACTION_PLAY", "widget.ACTION_NEXT", "widget.ACTION_PREVIOUS")) {
+            viewModel.widgetCommand(action.removePrefix("widget."))
         }
     }
 
-    private fun checkPermissionsAndRequest() {
-        val permissions = mutableListOf<String>()
+    private fun hasPermission(name: String) =
+        ContextCompat.checkSelfPermission(this, name) == PackageManager.PERMISSION_GRANTED
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (ContextCompat.checkSelfPermission(
-                    this,
-                    Manifest.permission.READ_MEDIA_AUDIO
-                ) != PackageManager.PERMISSION_GRANTED
-            ) {
-                permissions.add(Manifest.permission.READ_MEDIA_AUDIO)
-            }
-        } else {
-            if (ContextCompat.checkSelfPermission(
-                    this,
-                    Manifest.permission.READ_EXTERNAL_STORAGE
-                ) != PackageManager.PERMISSION_GRANTED
-            ) {
-                permissions.add(Manifest.permission.READ_EXTERNAL_STORAGE)
-            }
-        }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED
-            ) {
-                ActivityCompat.requestPermissions(
-                    this,
-                    arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-                    1001
-                )
-            }
-        }
-
-        if (permissions.isNotEmpty()) {
-            permissionLauncher.launch(permissions.toTypedArray())
-        }
+    override fun onResume() {
+        super.onResume()
+        refreshAccess()
     }
 
-    fun showCustomToast(context: Context, message: String, isSuccess: Boolean) {
-        val inflater = LayoutInflater.from(context)
-        val layout = inflater.inflate(R.layout.custom_toast, null)
+    private fun refreshAccess(continueToLibrary: Boolean = false) {
+        val granted = hasPermission(audioPermission)
+        if (continueToLibrary && granted) {
+            onboarding.edit().putBoolean("complete", true).apply()
+        }
+        val asked = onboarding.getBoolean("requested_$audioPermission", false)
+        access = LibraryAccess(
+            audioGranted = granted,
+            completed = onboarding.getBoolean("complete", false),
+            audioRequested = asked,
+            needsSettings = !granted && asked && !shouldShowRequestPermissionRationale(audioPermission),
+            offerNotifications = Build.VERSION.SDK_INT >= 33 &&
+                !hasPermission(Manifest.permission.POST_NOTIFICATIONS)
+        )
+    }
 
-        val iconView = layout.findViewById<ImageView>(R.id.toast_icon)
-        val textView = layout.findViewById<TextView>(R.id.toast_text)
-
-        textView.text = message
-
-        val iconRes = if (isSuccess) R.drawable.ic_check else R.drawable.ic_error
-        iconView.setImageResource(iconRes)
-
-        val toast = Toast(context)
-        toast.duration = Toast.LENGTH_SHORT
-        toast.view = layout
-        toast.show()
+    private fun continueFromWelcome(enableNotifications: Boolean) {
+        if (access.needsSettings) {
+            settingsLauncher.launch(android.content.Intent(
+                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.fromParts("package", packageName, null)
+            ))
+            return
+        }
+        val missing = buildList {
+            if (!access.audioGranted) {
+                onboarding.edit().putBoolean("requested_$audioPermission", true).apply()
+                add(audioPermission)
+            }
+            if (Build.VERSION.SDK_INT >= 33 && access.offerNotifications && enableNotifications) {
+                add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+        if (missing.isEmpty()) refreshAccess(continueToLibrary = true)
+        else permissionLauncher.launch(missing.toTypedArray())
     }
 
     @RequiresApi(Build.VERSION_CODES.R)
-    fun requestEditPermission(song: Song) {
+    fun requestEditPermission(songs: List<Song>, retry: () -> Unit) {
+        if (retryEdit != null) return
         try {
-            val uri = song.uri
-            val pendingIntent = MediaStore.createWriteRequest(contentResolver, listOf(uri))
-            val request = IntentSenderRequest.Builder(pendingIntent.intentSender).build()
-            pendingEditedSong = song
-            editSongLauncher.launch(request)
+            val intent = MediaStore.createWriteRequest(contentResolver, songs.map { it.uri }.distinct())
+            notifyUser(AppText.requiredPermissionToast, NoticeKind.PERMISSION)
+            retryEdit = retry
+            editSongLauncher.launch(IntentSenderRequest.Builder(intent.intentSender).build())
         } catch (e: Exception) {
-            e.printStackTrace()
-            showCustomToast(this, AppText.errorPermissionToast, false)
+            retryEdit = null
+            notifyUser(AppText.errorPermissionToast)
         }
     }
 
-    var pendingEditedSongs: List<Song>? = null
-
-    @RequiresApi(Build.VERSION_CODES.R)
-    val editMultipleSongsLauncher =
-        registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-            if (result.resultCode == RESULT_OK) {
-                pendingEditedSongs?.let { songs ->
-                    viewModel.updateSongs(this, songs)
-                }
-            } else {
-                showCustomToast(this, AppText.notEditionSongsToast, false)
-            }
-            pendingEditedSongs = null
+    fun requestDeletion(songs: List<Song>) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            notifyUser(AppText.deleteDevice11Option)
+            return
         }
-
-    @RequiresApi(Build.VERSION_CODES.R)
-    fun deleteSongAndRefresh(song: Song) {
+        val uris = songs.mapTo(linkedSetOf()) { it.uri }
+        if (uris.size > 2000 || !viewModel.beginDeletion(uris)) {
+            notifyUser(AppText.deletionUnavailable)
+            return
+        }
         try {
-            val uri = song.uri
-            val pendingIntent = MediaStore.createDeleteRequest(contentResolver, listOf(uri))
-            val request = IntentSenderRequest.Builder(pendingIntent.intentSender).build()
-            pendingDeleteSong = song
-            deleteSongLauncher.launch(request)
+            val intent = MediaStore.createDeleteRequest(contentResolver, uris)
+            deleteSongLauncher.launch(IntentSenderRequest.Builder(intent.intentSender).build())
         } catch (e: Exception) {
-            e.printStackTrace()
-            showCustomToast(this, AppText.songNotDeletedToast, false)
+            viewModel.completeDeletion(false)
+            notifyUser(AppText.songNotDeletedToast)
         }
     }
 
@@ -311,10 +272,10 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Reproductor",
+                AppText.player,
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Controles del reproductor"
+                description = AppText.controls
             }
 
             val manager = context.getSystemService(NOTIFICATION_SERVICE) as NotificationManager
@@ -322,7 +283,3 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
-
-
-
-

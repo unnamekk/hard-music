@@ -1,18 +1,19 @@
 package com.example.hardemusic.viewmodel
 
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.example.hardemusic.data.Artist
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 
 
 class ArtistsViewModel(mainViewModel: MainViewModel) : ViewModel() {
 
-    private val _artists = MutableStateFlow<List<Artist>>(emptyList())
-    val artists: StateFlow<List<Artist>> = _artists
-
-    init {
-        val songs = mainViewModel.songsList.value
+    val artists: StateFlow<List<Artist>> = mainViewModel.songsList.map { songs ->
         val uniqueArtists = mutableMapOf<String, String?>()
 
         for (song in songs) {
@@ -27,12 +28,10 @@ class ArtistsViewModel(mainViewModel: MainViewModel) : ViewModel() {
             }
         }
 
-        val artistList = uniqueArtists.map { (name, uri) ->
+        uniqueArtists.map { (name, uri) ->
             Artist(name = name, albumArtUri = uri)
         }.sortedBy { it.name.lowercase() }
-
-        _artists.value = artistList
-    }
+    }.flowOn(Dispatchers.Default).stateIn(mainViewModel.viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private fun splitArtistNames(raw: String): List<String> {
         return if (raw.trim() == "Tyler, The Creator") {

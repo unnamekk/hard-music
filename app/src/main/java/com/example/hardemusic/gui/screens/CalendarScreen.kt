@@ -1,6 +1,10 @@
 package com.example.hardemusic.gui.screens
 
-import android.content.Context
+import com.example.hardemusic.ui.theme.MusicDesign
+import com.example.hardemusic.gui.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,7 +25,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -56,21 +59,17 @@ import java.util.Locale
 @Composable
 fun CalendarScreen(
     viewModel: MainViewModel,
-    context: Context,
     navController: NavController
 ) {
     var expandedMonths by remember { mutableStateOf(setOf<Pair<Int, Int>>()) }
     val months by viewModel.downloadedSongsByMonth.collectAsState()
 
-    LaunchedEffect(Unit) {
-        viewModel.loadSongs()
-        viewModel.loadDownloadedSongsGroupedByDate(context)
-    }
+    val ready by viewModel.libraryReady.collectAsState()
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .padding(horizontal = 2.dp)
     ) {
         Row(
             modifier = Modifier
@@ -80,8 +79,8 @@ fun CalendarScreen(
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "Atrás",
-                tint = Color.White,
+                contentDescription = AppText.backLabel,
+                tint = MusicDesign.Primary,
                 modifier = Modifier
                     .size(28.dp)
                     .clickable { navController.popBackStack() }
@@ -89,7 +88,7 @@ fun CalendarScreen(
             Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = AppText.calendarTitle,
-                color = Color.White,
+                color = MusicDesign.Primary,
                 style = MaterialTheme.typography.titleLarge
             )
         }
@@ -100,20 +99,20 @@ fun CalendarScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = AppText.loadingPlaceholder,
-                    color = Color.White
+                    text = if (ready) AppText.noSongsTitle else AppText.loadingPlaceholder,
+                    color = MusicDesign.Primary
                 )
             }
         } else {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black)
+                    .padding(vertical = 4.dp)
             ) {
                 months.forEach { month ->
                     val monthKey = month.year to month.month
                     item {
-                        Column {
+                        Column(Modifier.fillMaxWidth().padding(bottom = 10.dp).recordPanel(20.dp).padding(bottom = 6.dp)) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -130,9 +129,9 @@ fun CalendarScreen(
                                 Text(
                                     text = "${
                                         Month.of(month.month)
-                                            .getDisplayName(TextStyle.SHORT, Locale(AppText.language.lowercase()))
-                                    }. ${month.year}",
-                                    color = Color.Cyan,
+                                            .getDisplayName(TextStyle.FULL, Locale(AppText.language.lowercase())).replaceFirstChar { it.uppercase() }
+                                            } ${month.year}",
+                                    color = MusicDesign.Accent,
                                     style = MaterialTheme.typography.titleMedium
                                 )
                                 Spacer(Modifier.weight(1f))
@@ -140,14 +139,14 @@ fun CalendarScreen(
                                     imageVector = if (expandedMonths.contains(monthKey))
                                         Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                                     contentDescription = null,
-                                    tint = Color.White
+                                    tint = MusicDesign.Primary
                                 )
                             }
 
                             if (expandedMonths.contains(monthKey)) {
                                 MonthCalendarGrid(month) { songs, date ->
                                     viewModel.setSelectedSongsForDay(songs)
-                                    navController.navigate("day_songs/$date")
+                                    navController.navigate("day_songs/$date") { launchSingleTop = true }
                                 }
                             }
                         }
@@ -163,16 +162,12 @@ fun MonthCalendarGrid(month: MonthEntry, onDayClick: (List<Song>, String) -> Uni
     val days = month.days
     val firstDayOfWeek = LocalDate.of(month.year, month.month, 1).dayOfWeek.value % 7
 
-    Column(Modifier.padding(horizontal = 8.dp)) {
+    Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
         Row(Modifier.fillMaxWidth()) {
             AppText.daysOfWeek.forEach { label ->
                 Text(
                     text = label,
-                    color = when(label) {
-                        "Dom", "Sun" -> Color.Red
-                        "Sáb", "Sat" -> Color.Blue
-                        else -> Color.White
-                    },
+                    fontSize = 12.sp, maxLines = 1, color = MusicDesign.Secondary,
                     modifier = Modifier
                         .weight(1f)
                         .padding(4.dp),
@@ -202,13 +197,14 @@ fun MonthCalendarGrid(month: MonthEntry, onDayClick: (List<Song>, String) -> Uni
                             .weight(1f)
                             .aspectRatio(1f)
                             .padding(2.dp)
-                            .background(Color.DarkGray, RoundedCornerShape(4.dp))
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (day.day < 1) Color.Transparent else if (day.songs.isNotEmpty()) MusicDesign.Active else MusicDesign.Raised)
                             .clickable(enabled = day.songs.isNotEmpty()) {
                                 val date = LocalDate.of(month.year, month.month, day.day)
                                     .format(DateTimeFormatter.ofPattern("dd-MM-yyyy"))
                                 onDayClick(day.songs, date)
                             }
-                            .border(1.dp, Color.Gray, RoundedCornerShape(4.dp)),
+                            .border(1.dp, if (day.songs.isNotEmpty()) MusicDesign.Accent.copy(alpha = .6f) else Color.Transparent, RoundedCornerShape(10.dp)),
                         contentAlignment = Alignment.Center
                     ) {
                         if (day.day > 0) {
@@ -224,28 +220,20 @@ fun MonthCalendarGrid(month: MonthEntry, onDayClick: (List<Song>, String) -> Uni
                                             model = cover,
                                             contentDescription = null,
                                             modifier = Modifier
-                                                .size(36.dp)
-                                                .clip(RoundedCornerShape(4.dp)),
+                                                .fillMaxSize().clip(RoundedCornerShape(10.dp)),
                                             contentScale = ContentScale.Crop
                                         )
                                     }
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Default.MusicNote,
-                                        contentDescription = null,
-                                        tint = Color.Gray,
-                                        modifier = Modifier.size(24.dp)
-                                    )
                                 }
                             }
 
                             Text(
                                 text = day.day.toString(),
-                                color = Color.Yellow,
-                                fontSize = 10.sp,
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(2.dp)
+                                color = if (day.songs.isNotEmpty()) MusicDesign.Primary else MusicDesign.Secondary,
+                                fontSize = 12.sp, fontWeight = FontWeight.SemiBold, lineHeight = 15.sp,
+                                modifier = Modifier.align(if (day.songs.isEmpty()) Alignment.Center else Alignment.BottomEnd)
+                                    .background(if (day.songs.isNotEmpty()) MusicDesign.Black.copy(alpha = .82f) else Color.Transparent,
+                                        RoundedCornerShape(6.dp)).padding(horizontal = 4.dp, vertical = 2.dp)
                             )
                         }
                     }
@@ -254,6 +242,3 @@ fun MonthCalendarGrid(month: MonthEntry, onDayClick: (List<Song>, String) -> Uni
         }
     }
 }
-
-
-

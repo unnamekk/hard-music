@@ -1,7 +1,13 @@
 package com.example.hardemusic.gui.screens
 
+import com.example.hardemusic.ui.theme.MusicDesign
+import com.example.hardemusic.gui.*
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.text.font.FontWeight
+import com.example.hardemusic.data.AppText
 import android.annotation.SuppressLint
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -13,24 +19,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,18 +39,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
-import coil.compose.AsyncImage
 import com.example.hardemusic.gui.ScrollingText
 import com.example.hardemusic.gui.SongOptionsMenu
-import com.example.hardemusic.gui.rememberSongArtwork
 import com.example.hardemusic.viewmodel.MainViewModel
 
 @SuppressLint("DefaultLocale", "StateFlowValueCalledInComposition")
@@ -60,109 +52,67 @@ import com.example.hardemusic.viewmodel.MainViewModel
 fun PlayerScreen(viewModel: MainViewModel,navController: NavHostController, onBack: () -> Unit) {
     val currentSong by viewModel.currentSong.collectAsState()
     val isPlaying by viewModel.isPlaying.collectAsState()
-    val durationMs by viewModel.currentDuration.collectAsState()
-    val currentPosition by viewModel.currentPosition.collectAsState()
+    val cover by viewModel.artwork.collectAsState()
     val shuffleMode by viewModel.shuffleMode.collectAsState()
     val repeatMode by viewModel.repeatMode.collectAsState()
 
     LaunchedEffect(currentSong) {
-        if (currentSong == null) {
+        if (currentSong == null && navController.currentDestination?.route == "player") {
             navController.popBackStack()
             viewModel.markNowPlayingBarAsNotAppeared()
         }
     }
 
-    val context = LocalContext.current
-    val artworkModel = rememberSongArtwork(context, currentSong)
-
     currentSong?.let { song ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Volver",
-                        tint = Color.White
-                    )
+        BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            PlayerBackdrop(cover?.image)
+            val height = maxHeight
+            val minimal = MusicDesign.look.player == 1
+            val full = MusicDesign.look.player == 3
+            Column(
+                Modifier.widthIn(max = 510.dp).fillMaxWidth().verticalScroll(rememberScrollState())
+                    .heightIn(min = maxHeight).padding(horizontal = if (full) 0.dp else 8.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.Center
+            ) {
+                Column {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = AppText.backLabel,
+                                tint = MusicDesign.Primary
+                            )
+                        }
+                        Text(AppText.nowPlaying, Modifier.weight(1f),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            color = MusicDesign.Secondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        SoundWave(Modifier.size(48.dp, 22.dp), if (isPlaying) MusicDesign.Accent else MusicDesign.Secondary, isPlaying)
+                    }
+                    PlayerCover(cover, isPlaying, height)
+                    Spacer(Modifier.height(10.dp))
                 }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                if (artworkModel != null) {
-                    AsyncImage(
-                        model = artworkModel,
-                        contentDescription = "Carátula",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(0.9f)
-                            .clip(RoundedCornerShape(12.dp)),
-                        contentScale = ContentScale.Crop
-                    )
-                }else {
-                    Icon(
-                        imageVector = Icons.Default.MusicNote,
-                        contentDescription = null,
-                        modifier = Modifier.size(250.dp),
-                        tint = Color.Gray
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
                 ScrollingText(
                     text = song.title,
                     modifier = Modifier.fillMaxWidth(),
-                    fontSize = 20.sp
+                    fontSize = if (minimal) 30.sp else 24.sp
                 )
                 Text(
                     text = song.artist,
-                    color = Color.Gray,
+                    color = MusicDesign.Secondary,
                     fontSize = 16.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
 
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Column {
-                    val minutesCurrent = (currentPosition / 1000) / 60
-                    val secondsCurrent = (currentPosition / 1000) % 60
-                    val currentFormatted = String.format("%d:%02d", minutesCurrent, secondsCurrent)
-
-                    val minutesTotal = (durationMs / 1000) / 60
-                    val secondsTotal = (durationMs / 1000) % 60
-                    val durationFormatted = String.format("%d:%02d", minutesTotal, secondsTotal)
-
-                    Slider(
-                        value = currentPosition.toFloat(),
-                        onValueChange = { viewModel.seekTo(it.toInt()) },
-                        valueRange = 0f..durationMs.toFloat(),
-                        colors = SliderDefaults.colors(
-                            thumbColor = Color.White,
-                            activeTrackColor = Color(0xFF58A6FF),
-                            inactiveTrackColor = Color.Gray
-                        )
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(currentFormatted, color = Color.White, fontSize = 12.sp)
-                        Text(durationFormatted, color = Color.White, fontSize = 12.sp)
-                    }
+                song.quality?.takeIf { it.isNotBlank() }?.let {
+                    Text(it, Modifier.padding(top = 5.dp), color = MusicDesign.Accent,
+                        style = androidx.compose.material3.MaterialTheme.typography.labelMedium)
                 }
+                Spacer(Modifier.height(4.dp))
+                SongProgress(viewModel)
+                Spacer(Modifier.height(16.dp))
 
-                Spacer(modifier = Modifier.height(24.dp))
-            }
-
-            Column {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly,
@@ -174,43 +124,18 @@ fun PlayerScreen(viewModel: MainViewModel,navController: NavHostController, onBa
                             2 -> Icons.Filled.RepeatOne
                             else -> Icons.Outlined.Repeat
                         },
-                        contentDescription = "Repetir",
-                        tint = if (repeatMode == 0) Color.White else Color(0xFF58A6FF),
+                        contentDescription = AppText.localized("Repetir", "Repeat"),
+                        tint = if (repeatMode == 0) MusicDesign.Primary else MusicDesign.Accent,
                         modifier = Modifier
-                            .size(28.dp)
-                            .clickable { viewModel.toggleRepeatMode() }
+                            .size(44.dp).clickable { viewModel.toggleRepeatMode() }.padding(10.dp)
                     )
-                    Icon(
-                        imageVector = Icons.Default.SkipPrevious,
-                        contentDescription = "Anterior",
-                        tint = Color.White,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clickable { viewModel.playPrevious() }
-                    )
-                    Icon(
-                        imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = "Play/Pause",
-                        tint = Color.White,
-                        modifier = Modifier
-                            .size(56.dp)
-                            .clickable { viewModel.togglePlayPause() }
-                    )
-                    Icon(
-                        imageVector = Icons.Default.SkipNext,
-                        contentDescription = "Siguiente",
-                        tint = Color.White,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clickable { viewModel.playNext() }
-                    )
+                    TransportControls(viewModel, isPlaying)
                     Icon(
                         imageVector = Icons.Filled.Shuffle,
-                        contentDescription = "Aleatorio",
-                        tint = if (shuffleMode) Color(0xFF58A6FF) else Color.White,
+                        contentDescription = AppText.shuffle,
+                        tint = if (shuffleMode) MusicDesign.Accent else MusicDesign.Primary,
                         modifier = Modifier
-                            .size(28.dp)
-                            .clickable { viewModel.toggleShuffleMode() }
+                            .size(44.dp).clickable { viewModel.toggleShuffleMode() }.padding(10.dp)
                     )
                 }
 
@@ -219,18 +144,20 @@ fun PlayerScreen(viewModel: MainViewModel,navController: NavHostController, onBa
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 8.dp),
+                        .then(if (minimal) Modifier else Modifier.recordPanel(18.dp)).padding(horizontal = 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
 
+                    Heart(viewModel, song)
+                    SleepControl(viewModel)
                     var expanded by remember { mutableStateOf(false) }
 
                     IconButton(onClick = { expanded = true }) {
                         Icon(
                             imageVector = Icons.Default.MoreVert,
-                            contentDescription = "Más opciones",
-                            tint = Color.White
+                            contentDescription = AppText.moreActions,
+                            tint = MusicDesign.Primary
                         )
                     }
 
@@ -243,15 +170,13 @@ fun PlayerScreen(viewModel: MainViewModel,navController: NavHostController, onBa
                         hasNowPlayingBarAppeared = viewModel.hasNowPlayingBarAppeared.value
                     )
 
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.QueueMusic,
-                        contentDescription = "Modo de reproducción",
-                        tint = Color.White,
-                        modifier = Modifier.size(24.dp)
-                        .clickable {
-                            navController.navigate("playback_queue")
-                        }
-                    )
+                    androidx.compose.material3.TextButton(
+                        onClick = { navController.navigate("playback_queue") { launchSingleTop = true } }, modifier = Modifier.weight(1f)
+                    ) {
+                        Text(AppText.queueTitle, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            color = MusicDesign.Primary, modifier = Modifier.weight(1f))
+                        Icon(Icons.AutoMirrored.Filled.QueueMusic, null, tint = MusicDesign.Accent)
+                    }
                 }
             }
         }

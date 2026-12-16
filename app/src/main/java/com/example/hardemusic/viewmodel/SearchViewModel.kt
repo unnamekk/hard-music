@@ -1,5 +1,13 @@
 package com.example.hardemusic.viewmodel
 
+import com.example.hardemusic.data.SearchKey
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.ensureActive
+import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.hardemusic.data.Album
@@ -39,28 +47,23 @@ class SearchViewModel(
         _filterType.value = type
     }
 
-    val filteredSongs: StateFlow<List<Song>> = _query
-        .combine(songsFlow) { q, songs ->
-            val term = q.trim().lowercase()
-            if (term.isBlank()) emptyList()
-            else songs.filter {
-                it.title.lowercase().contains(term) || it.artist.lowercase().contains(term)
-            }
-        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    private val terms = query.map(SearchKey::terms).distinctUntilChanged()
 
-    val filteredArtists: StateFlow<List<Artist>> = _query
-        .combine(artistsFlow) { q, artists ->
-            val term = q.trim().lowercase()
-            if (term.isBlank()) emptyList()
-            else artists.filter { it.name.lowercase().contains(term) }
-        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-
-    val filteredAlbums: StateFlow<List<Album>> = _query
-        .combine(albumsFlow) { q, albums ->
-            val term = q.trim().lowercase()
-            if (term.isBlank()) emptyList()
-            else albums.filter {
-                it.name.lowercase().contains(term) || it.artist.lowercase().contains(term)
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private fun <T> search(source: StateFlow<List<T>>, label: (T) -> String) =
+        source.mapLatest { items ->
+            items.mapIndexed { i, item ->
+                if (i % 128 == 0) coroutineContext.ensureActive()
+                item to label(item)
             }
-        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+        }.combine(terms) { index, words ->
+            if (words.isEmpty()) emptyList() else index.mapNotNull { (item, key) ->
+                item.takeIf { SearchKey.matches(key, words) }
+            }
+        }.flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000, 0), emptyList())
+
+    val filteredSongs = search(songsFlow) { SearchKey.of(it.title) + " " + SearchKey.of(it.artist) + " " + SearchKey.of(it.albumName.orEmpty()) }
+    val filteredArtists = search(artistsFlow) { SearchKey.of(it.name) }
+    val filteredAlbums = search(albumsFlow) { SearchKey.of(it.name) + " " + SearchKey.of(it.artist) }
 }

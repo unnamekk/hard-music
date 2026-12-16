@@ -1,10 +1,13 @@
 package com.example.hardemusic.viewmodel
 
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import android.app.Application
 import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
-import androidx.navigation.NavController
+import com.example.hardemusic.data.AppText
 import com.example.hardemusic.data.Playlist
 import com.example.hardemusic.data.Song
 import com.google.gson.GsonBuilder
@@ -25,93 +28,94 @@ class PlaylistViewModel(application: Application) : AndroidViewModel(application
 
     private val prefs = application.getSharedPreferences("playlists_prefs", Context.MODE_PRIVATE)
 
-    private val gson = GsonBuilder()
+    private val gson by lazy { GsonBuilder()
         .registerTypeAdapter(Uri::class.java, UriTypeAdapter())
         .registerTypeAdapter(LocalDateTime::class.java, LocalDateTimeTypeAdapter())
-        .create()
+        .create() }
 
     private val _playlists = MutableStateFlow<List<Playlist>>(emptyList())
     val playlists: StateFlow<List<Playlist>> = _playlists.asStateFlow()
 
-    init {
+    private val _ready = MutableStateFlow(false)
+    val ready = _ready.asStateFlow()
+    private companion object {
+        @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+        val storage = Dispatchers.IO.limitedParallelism(1)
+    }
+    private val loading = viewModelScope.launch(storage) {
         loadPlaylists()
+        _ready.value = true
     }
 
-    fun createPlaylist(name: String, imageUri: String?) {
-        val newPlaylist = Playlist(name = name, songs = emptyList(), imageUri = imageUri)
-        _playlists.value = _playlists.value + newPlaylist
+    private fun update(next: List<Playlist>) {
+        if (next == playlists.value) return
+        _playlists.value = next
         savePlaylists()
     }
 
-    fun addSongToPlaylist(
-        playlistName: String,
-        song: Song,
-        onResult: (message: String, isSuccess: Boolean) -> Unit
-    ) {
-        val updatedPlaylists = _playlists.value.map { playlist ->
-            if (playlist.name == playlistName) {
-                if (playlist.songs.contains(song)) {
-                    onResult("La canción ya está en la playlist", false)
-                    playlist
-                } else {
-                    onResult("Canción agregada a ${playlist.name}", true)
-                    playlist.copy(songs = playlist.songs + song)
-                }
-            } else playlist
+    fun saveNames(names: Map<String, String>, image: String?, creating: Boolean, firstSong: Song? = null): Boolean {
+        val current = playlists.value
+        if (!creating && current.count { it.name in names } != names.size) return false
+        val next = if (creating) current + Playlist(names.values.single(), listOfNotNull(firstSong), image)
+        else current.map { list ->
+            val name = names[list.name] ?: return@map list
+            list.copy(name = name, imageUri = image ?: list.imageUri)
         }
-
-        _playlists.value = updatedPlaylists
-        savePlaylists()
+        if (next.any { it.name.isBlank() } || next.distinctBy { it.name.lowercase() }.size != next.size) return false
+        update(next)
+        return true
     }
 
-
-    fun editPlaylist(originalName: String, newName: String, newImageUri: String?) {
-        val updatedPlaylists = _playlists.value.map { playlist ->
-            if (playlist.name == originalName) {
-                playlist.copy(name = newName, imageUri = newImageUri)
-            } else playlist
-        }
-        _playlists.value = updatedPlaylists
-        savePlaylists()
+    internal fun refreshMetadata(changes: Map<Uri, Song>) = viewModelScope.launch {
+        loading.join()
+        update(playlists.value.map { list ->
+            list.copy(songs = list.songs.map { changes[it.uri] ?: it })
+        })
     }
 
-    fun removeSongFromPlaylist(playlistName: String, song: Song) {
-        val updatedPlaylists = _playlists.value.map { playlist ->
-            if (playlist.name == playlistName) {
-                playlist.copy(songs = playlist.songs.filterNot { it == song })
-            } else playlist
-        }
-        _playlists.value = updatedPlaylists
-        savePlaylists()
+    fun deleteLists(names: Set<String>) = update(playlists.value.filterNot { it.name in names })
+
+    fun addSongToPlaylist(name: String, song: Song, onResult: (String, Boolean) -> Unit) {
+        val target = playlists.value.firstOrNull { it.name == name } ?: return
+        if (target.songs.any { it.uri == song.uri }) return onResult(AppText.inPlaylist, false)
+        update(playlists.value.map { if (it === target) it.copy(songs = it.songs + song) else it })
+        onResult(AppText.playlistSaved, true)
     }
 
-    fun reloadPlaylistDetails(navController: NavController, playlistName: String) {
-        navController.popBackStack()
-        navController.navigate("playlist_detail/${Uri.encode(playlistName)}") {
-            launchSingleTop = true
-        }
-    }
+    fun removeSongFromPlaylist(playlistName: String, song: Song) { removeFiles(setOf(song.uri), playlistName) }
 
-    fun deletePlaylist(playlistName: String) {
-        _playlists.value = _playlists.value.filter { it.name != playlistName }
-        savePlaylists()
+    fun removeFiles(uris: Set<Uri>, name: String? = null) = viewModelScope.launch {
+        loading.join()
+        update(playlists.value.map { list ->
+            if (name != null && list.name != name) list
+            else list.copy(songs = list.songs.filterNot { it.uri in uris })
+        })
     }
 
     private fun loadPlaylists() {
         val json = prefs.getString("playlists_data", null)
         if (json != null) {
             val type = object : TypeToken<List<Playlist>>() {}.type
-            _playlists.value = gson.fromJson(json, type)
+            // Older versions allowed multiple lists with the same navigation key.
+            val used = mutableSetOf<String>()
+            _playlists.value = gson.fromJson<List<Playlist>>(json, type).map { list ->
+                val base = list.name.trim().ifBlank { "Playlist" }
+                var name = base
+                var n = 2
+                while (!used.add(name.lowercase())) name = "$base (${n++})"
+                list.copy(name = name)
+            }
         }
     }
 
-    fun forceReload() {
-        loadPlaylists()
-    }
-
     private fun savePlaylists() {
-        val json = gson.toJson(_playlists.value)
-        prefs.edit().putString("playlists_data", json).apply()
+        val snapshot = _playlists.value
+        // A final queued save must survive navigation and run before the next load.
+        kotlinx.coroutines.CoroutineScope(storage).launch {
+            if (snapshot !== _playlists.value) return@launch
+            runCatching { prefs.edit().putString("playlists_data", gson.toJson(snapshot)).apply() }
+                .onFailure { android.util.Log.e("HardMusic", "Cannot persist playlists", it) }
+        }
     }
 
     private class UriTypeAdapter : JsonSerializer<Uri>, JsonDeserializer<Uri> {

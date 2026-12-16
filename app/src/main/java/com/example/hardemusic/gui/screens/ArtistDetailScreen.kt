@@ -1,9 +1,12 @@
 package com.example.hardemusic.gui.screens
 
+import com.example.hardemusic.ui.theme.MusicDesign
+import com.example.hardemusic.gui.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.*
 import android.annotation.SuppressLint
 import android.net.Uri
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,14 +23,11 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -38,8 +38,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -81,31 +79,23 @@ fun ArtistDetailScreen(
     val allSongs by mainViewModel.songsList.collectAsState()
     val allAlbums by albumsViewModel.albums.collectAsState()
 
-    val songs by remember(allSongs, artistName) {
-        mutableStateOf(
-            allSongs.filter { song ->
-                val normalizedArtist = song.artist?.trim()?.lowercase()
-                val target = artistName.trim().lowercase()
-
-                if (song.artist.equals("Tyler, The Creator", ignoreCase = true)) {
-                    normalizedArtist == target
-                } else {
-                    normalizedArtist
-                        ?.split(",")
-                        ?.map { it.trim() }
-                        ?.any { it.equals(target, ignoreCase = true) } ?: false
-                }
-            }
-        )
+    val songs = remember(allSongs, artistName) {
+        val target = artistName.trim()
+        allSongs.filter { song ->
+            song.artist.equals(target, true) || (!song.artist.equals("Tyler, The Creator", true) &&
+                song.artist.split(',').any { it.trim().equals(target, true) })
+        }
     }
-
-    val albumArtUriSet = songs.map { it.albumArtUri }.toSet()
-
-    val artistAlbums = allAlbums
-        .filter { it.albumArtUri in albumArtUriSet }
-        .distinctBy { it.name.lowercase() to it.artist.lowercase() }
-
-    var totalDuration by remember { mutableStateOf(0) }
+    val artistAlbums = remember(songs, allAlbums) {
+        val ids = songs.mapNotNullTo(hashSetOf()) { it.albumId }
+        allAlbums.filter { it.id in ids }.distinctBy { it.name.lowercase() to it.artist.lowercase() }
+    }
+    val ready by mainViewModel.libraryReady.collectAsState()
+    if (songs.isEmpty()) {
+        com.example.hardemusic.gui.WaitForContent(ready, onBack)
+        return
+    }
+    var totalDuration by remember { mutableStateOf(0L) }
 
     LaunchedEffect(songs) {
             totalDuration = mainViewModel.getTotalDuration(songs)
@@ -121,8 +111,7 @@ fun ArtistDetailScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF121212))
-            .padding(16.dp)
+            .padding(horizontal = 4.dp)
     ) {
         DetailTopBar(
             title = artistName,
@@ -132,101 +121,7 @@ fun ArtistDetailScreen(
             onBack = onBack
         )
 
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Text(
-            text = artistName,
-            color = Color.White,
-            fontSize = 28.sp,
-            fontWeight = FontWeight.Bold
-        )
-
-        Text(
-            text = "${artistAlbums.size} "+ AppText.albumsTitle+ "•  ${songs.size} " + AppText.songsTitle +"• $formattedDuration",
-            color = Color.Gray,
-            fontSize = 14.sp
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Button(
-                onClick = {
-                    val current = mainViewModel.currentSong.value
-                    val alternatives = songs.filterNot {
-                        current != null && it.title == current.title && it.artist == current.artist
-                    }
-                    if (alternatives.isNotEmpty()) {
-                        mainViewModel.playFrom(alternatives.random(), songs, artistName = artistName,contextType = "artist")
-                    } else if (songs.isNotEmpty()) {
-                        mainViewModel.playFrom(songs.first(), songs,contextType = "artist")
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF58A6FF),
-                    contentColor = Color.White
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(36.dp)
-            ) {
-                Icon(Icons.Default.Shuffle, contentDescription = null, tint = Color.White,  modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(AppText.shuffelAlbumButton, color = Color.White,fontSize = 14.sp)
-            }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Text(
-            text = AppText.albumsTitle,
-            color = Color.White,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.SemiBold
-        )
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(artistAlbums) { album ->
-                Column(
-                    modifier = Modifier
-                        .width(70.dp)
-                        .clickable {
-                            navController.navigate("album_group_detail/${Uri.encode(album.name)}/${album.artist}")
-                        }
-                ) {
-                    Image(
-                        painter = rememberAsyncImagePainter(album.albumArtUri),
-                        contentDescription = null,
-                        modifier = Modifier
-                            .size(70.dp)
-                            .clip(RoundedCornerShape(8.dp)),
-                        contentScale = ContentScale.Crop
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    ScrollingText(
-                        text = album.name,
-                        fontSize = 14.sp
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Text(
-            text = AppText.songsTitle,
-            color = Color.White,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.SemiBold
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        val groupedSongs = groupSongsByTitleFirstLetter(songs)
+        val groupedSongs = remember(songs) { groupSongsByTitleFirstLetter(songs) }
         val listState = rememberLazyListState()
         val indexedList = remember(groupedSongs) {
             groupedSongs.flatMap { (letter, songsForLetter) ->
@@ -235,26 +130,101 @@ fun ArtistDetailScreen(
             }
         }
 
-
         Row(modifier = Modifier.fillMaxSize()) {
             LazyColumn(
                 state = listState,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
                 modifier = Modifier
                     .weight(1f)
                     .padding(end = 4.dp)
             ) {
-                itemsIndexed(indexedList) { index, item ->
+                item {
+                    SoundWave(Modifier.fillMaxWidth().height(24.dp).padding(horizontal = 16.dp), MusicDesign.Secondary)
+                    Spacer(Modifier.height(8.dp))
+
+                    Text(
+                        text = "${artistAlbums.size} ${AppText.albumsTitle}  •  ${songs.size} ${AppText.songsTitle}  •  $formattedDuration",
+                        color = MusicDesign.Secondary,
+                        fontSize = 14.sp
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Button(
+                            onClick = {
+                                mainViewModel.playRandomSong(songs, artistName, "artist")
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MusicDesign.Active,
+                                contentColor = MusicDesign.Primary
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 46.dp)
+                        ) {
+                            Icon(Icons.Default.Shuffle, contentDescription = null, tint = MusicDesign.Primary,  modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(AppText.shuffelAlbumButton, color = MusicDesign.Primary,fontSize = 14.sp)
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    if (artistAlbums.isNotEmpty()) {
+                        Text(
+                            text = AppText.albumsTitle,
+                            color = MusicDesign.Primary,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            items(artistAlbums) { album ->
+                                Column(
+                                    modifier = Modifier
+                                        .width(88.dp)
+                                        .clickable {
+                                            navController.navigate("album_group_detail/${Uri.encode(album.name)}/${Uri.encode(album.artist)}") { launchSingleTop = true }
+                                        }
+                                ) {
+                                    Image(
+                                        painter = rememberAsyncImagePainter(album.albumArtUri),
+                                        contentDescription = null,
+                                        modifier = Modifier
+                                            .size(88.dp).artwork(14.dp),
+                                        contentScale = ContentScale.Crop
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    ScrollingText(
+                                        text = album.name,
+                                          modifier = Modifier.fillMaxWidth(),
+                                        fontSize = 14.sp
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                    }
+                    Text(
+                        text = AppText.songsTitle,
+                        color = MusicDesign.Primary,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+                itemsIndexed(indexedList) { _, item ->
                     when (item) {
                         is SongListItem.Header -> {
-                            Text(
-                                text = item.letter.toString(),
-                                color = Color.White,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier
-                                    .padding(vertical = 4.dp, horizontal = 8.dp)
-                            )
+                            SectionLetter(item.letter.toString())
                         }
 
                         is SongListItem.Entry -> {
@@ -280,12 +250,12 @@ fun ArtistDetailScreen(
                 onScrollToIndex = { letter ->
                     indexedList.indexOfFirst { item ->
                         item is SongListItem.Header && item.letter.equals(letter, ignoreCase = true)
-                    }.takeIf { it != -1 } ?: 0
+                    }.let { it + 1 }
                 }
             )
         }
 
-        Spacer(modifier = Modifier.height(72.dp))
+        Spacer(modifier = Modifier.height(18.dp))
     }
 }
 
@@ -302,19 +272,21 @@ fun AlbumGroupDetailScreen(
     val allSongs by mainViewModel.songsList.collectAsState()
     val allAlbums by albumsViewModel.albums.collectAsState()
 
-    val matchingAlbumIds = allAlbums
+    val matchingAlbumIds = remember(allAlbums, albumName, artistName) { allAlbums
         .filter {
             it.name.equals(albumName, ignoreCase = true) &&
                     it.artist.equals(artistName, ignoreCase = true)
         }
-        .map { it.id }
+        .map { it.id }.toSet() }
 
     val songs = remember(allSongs, matchingAlbumIds) {
         allSongs.filter { it.albumId in matchingAlbumIds }
     }
 
     if (songs.isEmpty()) {
-        Text("No se encontraron canciones", color = Color.White)
+        val loaded by mainViewModel.libraryReady.collectAsState()
+        val ready by albumsViewModel.ready.collectAsState()
+        com.example.hardemusic.gui.WaitForContent(loaded && ready, onBack)
         return
     }
 

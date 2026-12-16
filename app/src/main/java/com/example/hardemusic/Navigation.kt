@@ -1,5 +1,10 @@
 package com.example.hardemusic
 
+import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
+import com.example.hardemusic.gui.WaitForContent
+import com.example.hardemusic.gui.AppearanceScreen
+import com.example.hardemusic.ui.theme.MusicDesign
 import android.annotation.SuppressLint
 import android.net.Uri
 import android.os.Build
@@ -53,9 +58,9 @@ fun AppNavigation(
     playlistViewModel: PlaylistViewModel
 ) {
     val userProfileViewModel: UserProfileViewModel = viewModel()
-    val artistsViewModel = remember { ArtistsViewModel(viewModel) }
+    val artistsViewModel = viewModel<ArtistsViewModel> { ArtistsViewModel(viewModel) }
 
-    val searchViewModel = remember {
+    val searchViewModel = viewModel<SearchViewModel> {
         SearchViewModel(
             songsFlow = viewModel.songsList,
             artistsFlow = artistsViewModel.artists,
@@ -63,8 +68,21 @@ fun AppNavigation(
         )
     }
 
-    NavHost(navController = navController, startDestination = "home") {
-        composable("home") { MainScreen(navController, viewModel, userProfileViewModel) }
+    val animate = MusicDesign.look.transitions
+    NavHost(navController = navController, startDestination = "home",
+        enterTransition = { if (animate) fadeIn(tween(160)) + slideInHorizontally(tween(190)) { it / 12 } else EnterTransition.None },
+        exitTransition = { if (animate) fadeOut(tween(115)) else ExitTransition.None },
+        popEnterTransition = { if (animate) fadeIn(tween(160)) else EnterTransition.None },
+        popExitTransition = { if (animate) fadeOut(tween(130)) + slideOutHorizontally(tween(155)) { it / 12 } else ExitTransition.None }
+    ) {
+        composable("audio") { com.example.hardemusic.gui.AudioOptions(viewModel) { navController.popBackStack() } }
+        composable("insights") { com.example.hardemusic.gui.Insights(viewModel) { navController.popBackStack() } }
+        composable("mix/{index}") { entry ->
+            val index = entry.arguments?.getString("index")?.toIntOrNull()?.coerceIn(0, 7) ?: 0
+            com.example.hardemusic.gui.MixScreen(index, viewModel, navController)
+        }
+        composable("appearance") { AppearanceScreen { navController.popBackStack() } }
+        composable("home") { MainScreen(navController, viewModel, userProfileViewModel, albumsViewModel) }
 
         composable("historial") {
             DailyHistoryScreen(
@@ -88,13 +106,12 @@ fun AppNavigation(
             AlbumsScreen(
                 viewModel = albumsViewModel,
                 onAlbumClick = { album ->
-                    navController.navigate("album_detail/${album.id}")
+                    navController.navigate("album_detail/${album.id}") { launchSingleTop = true }
                 }
             )
         }
 
         composable("artists") {
-            val artistsViewModel = remember { ArtistsViewModel(viewModel) }
 
             ArtistsScreen(
                 artistsViewModel = artistsViewModel,
@@ -103,8 +120,7 @@ fun AppNavigation(
         }
 
         composable("calendar") {
-            val context = LocalContext.current
-            CalendarScreen(viewModel = viewModel, context = context, navController = navController)
+            CalendarScreen(viewModel = viewModel, navController = navController)
         }
 
         composable(
@@ -117,52 +133,53 @@ fun AppNavigation(
             }
         }
 
-        composable("edit_song") {
-            albumsViewModel.loadAlbums()
+        composable("edit_song") { entry ->
+            androidx.compose.runtime.LaunchedEffect(entry) { albumsViewModel.loadAlbums() }
             val song = viewModel.editingSong.collectAsState().value
             val albums by albumsViewModel.albums.collectAsState()
             val context = LocalContext.current
 
-            if (song != null && albums.isNotEmpty()) {
+            if (song == null) WaitForContent(true) { navController.popBackStack() }
+            else {
                 EditSongScreen(
                     song = song,
                     albums = albums,
-                    onSave = { updatedSong ->
-                        viewModel.updateSong(context, updatedSong)
-                        navController?.navigate("calendar") {
-                            popUpTo(navController!!.graph.startDestinationId) {
-                                inclusive = true
+                    onSave = { updatedSong, plan ->
+                        viewModel.updateSong(context, updatedSong, plan) {
+                            if (navController.currentBackStackEntry == entry) {
+                                viewModel.clearSelection()
+                                navController.popBackStack()
                             }
                         }
                     },
-                    navController = navController,
                     onBack = {
-                        navController.navigate("calendar")
+                        navController.popBackStack()
                     }
                 )
             }
         }
 
-        composable("edit_multiple_songs") {
-            albumsViewModel.loadAlbums()
+        composable("edit_multiple_songs") { entry ->
+            androidx.compose.runtime.LaunchedEffect(entry) { albumsViewModel.loadAlbums() }
             val songs = viewModel.editingSongs.collectAsState().value
             val albums by albumsViewModel.albums.collectAsState()
             val context = LocalContext.current
 
-            if (songs.isNotEmpty()) {
+            if (songs.isEmpty()) WaitForContent(true) { navController.popBackStack() }
+            else {
                 EditMultipleSongsScreen(
                     songs = songs,
                     albums = albums,
-                    onSave = { updatedSongs ->
-                        viewModel.updateSongs(context, updatedSongs)
-                        navController?.navigate("calendar") {
-                            popUpTo(navController!!.graph.startDestinationId) {
-                                inclusive = true
+                    onSave = { updatedSongs, plan ->
+                        viewModel.updateSongs(context, updatedSongs, plan) {
+                            if (navController.currentBackStackEntry == entry) {
+                                viewModel.clearSelection()
+                                navController.popBackStack()
                             }
                         }
                     },
                     onBack = {
-                        navController.navigate("calendar")
+                        navController.popBackStack()
                     }
                 )
             }
@@ -213,36 +230,18 @@ fun AppNavigation(
         }
 
         composable("playlists") {
-            LaunchedEffect(Unit) {
-                playlistViewModel.forceReload()
+            PlaylistsScreen(playlistViewModel, viewModel::updatePlaylistContext, { index ->
+                navController.navigate("mix/$index") { launchSingleTop = true }
+            }) { playlist ->
+                navController.navigate("playlist_detail/" + Uri.encode(playlist.name)) { launchSingleTop = true }
             }
-
-            PlaylistsScreen(
-                playlists = playlistViewModel.playlists.collectAsState().value,
-                onCreatePlaylist = { name, imageUri -> playlistViewModel.createPlaylist(name, imageUri) },
-                onPlaylistClick = { playlist -> navController.navigate("playlist_detail/${playlist.name}") },
-                onEditPlaylist = { newName, newImageUri, oldPlaylist ->
-                    playlistViewModel.editPlaylist(
-                        originalName = oldPlaylist.name,
-                        newName = newName,
-                        newImageUri = newImageUri
-                    )
-                },
-                onDeletePlaylist = { playlist ->
-                    playlistViewModel.deletePlaylist(playlist.name)
-                }
-            )
         }
 
         composable(
             route = "playlist_detail/{playlistName}",
             arguments = listOf(navArgument("playlistName") { type = NavType.StringType })
         ) { backStackEntry ->
-            val playlistName = Uri.decode(backStackEntry.arguments?.getString("playlistName") ?: return@composable)
-
-            LaunchedEffect(Unit) {
-                playlistViewModel.forceReload()
-            }
+            val playlistName = backStackEntry.arguments?.getString("playlistName") ?: return@composable
 
             PlaylistDetailScreen(
                 playlistName = playlistName,
@@ -270,8 +269,16 @@ fun AppNavigation(
         ) { backStackEntry ->
             val albumId = backStackEntry.arguments?.getLong("albumId") ?: return@composable
 
-            val album = albumsViewModel.albums.value.firstOrNull { it.id == albumId } ?: return@composable
-            val songs = viewModel.getSongsByAlbumArtUri(album.albumArtUri)
+            val albums by albumsViewModel.albums.collectAsState()
+            val allSongs by viewModel.songsList.collectAsState()
+            val albumsReady by albumsViewModel.ready.collectAsState()
+            val songsReady by viewModel.libraryReady.collectAsState()
+            val album = remember(albums, albumId) { albums.firstOrNull { it.id == albumId } }
+            val songs = remember(allSongs, albumId) { allSongs.filter { it.albumId == albumId } }
+            if (album == null || songs.isEmpty()) {
+                WaitForContent(albumsReady && songsReady) { navController.popBackStack() }
+                return@composable
+            }
 
             AlbumDetailScreen(
                 album = album,

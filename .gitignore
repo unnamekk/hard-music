@@ -7,8 +7,6 @@
 /.idea/deploymentTargetSelector.xml
 /.idea/caches/deviceStreaming.xml
 /.idea/gradle.xml
-/gradlew
-/gradlew.bat
 /local.properties
 /.idea/migrations.xml
 /.idea/misc.xml
@@ -16,3 +14,19 @@
 /.idea/runConfigurations.xml
 /.idea/studiobot.xml
 /.idea/vcs.xml
+
+# Local build output and workspace files
+/.kotlin/
+/build/
+/app/release/
+*.apk
+*.aab
+/*.patch
+
+# Android signing secrets
+*.jks
+*.keystore
+*.p12
+*.pfx
+keystore.properties
+signing.properties
